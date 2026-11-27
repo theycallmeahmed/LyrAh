@@ -1,15 +1,14 @@
 """
 LyrAh by AHMRAH — free, open-source synced lyrics for Spotify (Windows).
 
-Word-by-word animated lyrics in 11 visual styles (Constellation, Aurora,
-Living Canvas, Ambient Glow, Inkfall, Fisheye, Editorial, Code, iMessage,
-Urdu Cinema, Stack) that follow your Spotify playback in real time. Lyrics
-come from
-LRCLIB; playback position comes from your own Spotify app via the Spotify
-Web API (PKCE — no client secret, nothing leaves your machine except
-Spotify/LRCLIB
-calls). Profanity censor, album-palette colours, Urdu script support,
-multi-monitor fullscreen.
+Word-by-word animated lyrics in 17 visual styles that follow your Spotify
+playback in real time. Lyrics come from NetEase (real per-word timings)
+with LRCLIB as fallback; playback position comes from your own Spotify app
+via the Spotify Web API (PKCE - no client secret). Profanity censor,
+album-palette colours, Urdu script support, multi-monitor fullscreen,
+an Ambient Rim in the cover colours, HD cover art resolved from
+iTunes/Deezer/Cover Art Archive, a Mini Mode lyric strip, and one-click
+cover wallpapers.
 
 Free forever. If a paid app does this for $12.99, this is the free one.
 
@@ -22,11 +21,13 @@ Keys: S style · T font · C cover colours · M monitor · F fullscreen
 
 import base64
 import bisect
+import difflib
 import hashlib
 import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 import urllib.parse
@@ -382,7 +383,7 @@ def parse_yrc(yrc_text):
 
 def fetch_netease(artist, title, duration_s):
     """(lines, real_word_spans) from NetEase, or None. The right song is
-    picked by closest duration, the way Verci normalises versions."""
+    picked by a title/artist/duration score."""
     if not duration_s:
         return None
     first_artist = artist.split(",")[0].strip()
@@ -393,12 +394,27 @@ def fetch_netease(artist, title, duration_s):
         songs = (data.get("result") or {}).get("songs") or []
     except Exception:
         return None
-    best, best_gap = None, 1e9
+    # Score title + artist similarity together with the duration gap:
+    # closest-duration alone can pick the wrong version when several
+    # recordings run within a second of each other.
+    def _sim(a, b):
+        a = re.sub(r"[^a-z0-9]+", " ", (a or "").lower()).strip()
+        b = re.sub(r"[^a-z0-9]+", " ", (b or "").lower()).strip()
+        return difflib.SequenceMatcher(None, a, b).ratio() if a and b else 0.0
+
+    best, best_score, best_gap = None, -1.0, 1e9
     for song in songs:
         gap = abs((song.get("duration") or 0) / 1000.0 - duration_s)
-        if gap < best_gap:
-            best, best_gap = song, gap
-    if best is None or best_gap > 4.0:
+        t_sim = _sim(song.get("name"), title)
+        names = " ".join(a.get("name", "")
+                         for a in song.get("artists", []) or [])
+        a_sim = _sim(names, first_artist)
+        score = (t_sim * 0.55 + a_sim * 0.25
+                 + max(0.0, 1.0 - gap / 10.0) * 0.20)
+        if score > best_score:
+            best, best_score, best_gap = song, score, gap
+            best_t = t_sim
+    if best is None or best_gap > 4.0 or best_t < 0.5:
         return None
     try:
         data = _netease("/api/song/lyric/v1",
@@ -663,7 +679,7 @@ SYSTEM_FONTS = [r"C:\Windows\Fonts\segoeuib.ttf",
 
 
 class LyrAh:
-    """LyrAh v17.
+    """LyrAh v18.
 
     Styles (S): Constellation - Aurora - Living Canvas - Ambient Glow -
     Inkfall - Fisheye - Editorial - Codestyle - iMessage - Urdu Cinema -
@@ -819,6 +835,8 @@ class LyrAh:
         root.bind("<C>", lambda _e: self.toggle_cover_colors())
         root.bind("<m>", lambda _e: self.move_to_next_monitor())
         root.bind("<M>", lambda _e: self.move_to_next_monitor())
+        root.bind("<n>", lambda _e: self.toggle_mini())
+        root.bind("<N>", lambda _e: self.toggle_mini())
         root.bind("<x>", lambda _e: self.toggle_censor())
         root.bind("<X>", lambda _e: self.toggle_censor())
         root.bind("<Configure>", lambda _e: self._invalidate())
@@ -873,6 +891,18 @@ class LyrAh:
         self._rim_pal_since = 0.0
         if self.rim.get("on"):
             self.root.after(800, self._rim_apply)
+        # Needle-inspired extras: HD cover resolution, a Mini Mode lyric
+        # strip and cover wallpapers.
+        self.hd_covers = bool(cfg.get("hd_covers", True))
+        self._art_original = None
+        self.mini_on = bool(cfg.get("mini_mode", False))
+        self._mini_win = None
+        self._mini_label = None
+        self._mini_bar = None
+        self._mini_text = None
+        self._mini_drag = None
+        if self.mini_on:
+            self.root.after(900, self._mini_apply)
         self.glow_rgb = (120, 34, 6)
         self._pal_from = None
         self._pal_to = None
@@ -1233,6 +1263,21 @@ class LyrAh:
                 label=lab, variable=gl_var, value=val,
                 command=lambda v=val: self._rim_set("glow", v))
         menu.add_cascade(label="Ambient Rim", menu=rim_menu)
+        extras_menu = tk.Menu(menu, tearoff=0)
+        hd_var = tk.BooleanVar(value=self.hd_covers)
+        extras_menu.add_checkbutton(
+            label="HD Covers (iTunes / Deezer / Archive)",
+            variable=hd_var, command=self.toggle_hd_covers)
+        mini_var = tk.BooleanVar(value=self.mini_on)
+        extras_menu.add_checkbutton(label="Mini Mode (N)",
+                                    variable=mini_var,
+                                    command=self.toggle_mini)
+        extras_menu.add_separator()
+        extras_menu.add_command(label="Save Cover Wallpaper",
+                                command=self._save_wallpaper)
+        extras_menu.add_command(label="Set Cover as Wallpaper",
+                                command=self._set_wallpaper)
+        menu.add_cascade(label="Extras", menu=extras_menu)
         censor_var = tk.BooleanVar(value=bool(self.cfg.get("censor", True)))
         menu.add_checkbutton(label="Profanity Censor", variable=censor_var,
                              command=self.toggle_censor)
@@ -1387,32 +1432,157 @@ class LyrAh:
         except Exception:
             return None
 
+    # ------------------------------------------------------------ HD covers
+    # Needle identifies the recording through MusicBrainz/iTunes/Deezer,
+    # pulls the largest cover it can find and upscales it on-device with
+    # a ~200 MB AI model. LyrAh keeps the same chain but stays a single
+    # light file: largest official artwork first, then a careful Lanczos
+    # upscale + detail pass when the best available art is still small.
+    @staticmethod
+    def _norm_text(text):
+        text = (text or "").lower()
+        text = re.sub(r"\(.*?\)|\[.*?\]", " ", text)
+        text = re.sub(r"[^a-z0-9]+", " ", text)
+        return " ".join(text.split())
+
+    def _fetch_json(self, url, timeout=8):
+        req = urllib.request.Request(
+            url, headers={
+                "User-Agent": "LyrAh/18.0 "
+                              "(https://github.com/theycallmeahmed/LyrAh)",
+                "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8", "replace"))
+
+    def _resolve_hd_art_url(self, title, artist):
+        if not self._norm_text(title):
+            return None
+        query = f"{title} {artist}".strip()
+        want_t = self._norm_text(title)
+        want_a = self._norm_text(artist)
+        # iTunes: artworkUrl100 upgrades cleanly to 1200x1200.
+        try:
+            data = self._fetch_json(
+                "https://itunes.apple.com/search?media=music&entity=song"
+                "&limit=5&term=" + urllib.parse.quote_plus(query))
+            for item in (data or {}).get("results", []):
+                if self._norm_text(item.get("trackName", "")) != want_t:
+                    continue
+                got_a = self._norm_text(item.get("artistName", ""))
+                if want_a and want_a not in got_a and got_a not in want_a:
+                    continue
+                art = item.get("artworkUrl100") or ""
+                if art:
+                    return art.replace("100x100bb.jpg", "1200x1200bb.jpg")
+        except Exception:
+            pass
+        # Deezer: cover_xl is 1000x1000.
+        try:
+            data = self._fetch_json(
+                "https://api.deezer.com/search?limit=5&q="
+                + urllib.parse.quote_plus(query))
+            for item in (data or {}).get("data", []):
+                if self._norm_text(item.get("title", "")) != want_t:
+                    continue
+                art = (item.get("album") or {}).get("cover_xl")
+                if art:
+                    return art
+        except Exception:
+            pass
+        # MusicBrainz -> Cover Art Archive front-1200.
+        try:
+            q = (f'recording:"{title}" AND artistname:"{artist}"'
+                 if artist else f'recording:"{title}"')
+            data = self._fetch_json(
+                "https://musicbrainz.org/ws/2/recording/?fmt=json&limit=5"
+                "&query=" + urllib.parse.quote(q))
+            for rec in (data or {}).get("recordings", []):
+                for rel in rec.get("releases", []) or []:
+                    rid = rel.get("id")
+                    if rid:
+                        return ("https://coverartarchive.org/release/"
+                                f"{rid}/front-1200")
+        except Exception:
+            pass
+        return None
+
+    def _enhance_cover(self, img):
+        try:
+            img = img.convert("RGB")
+            side = max(img.size)
+            if side < 1000:
+                scale = min(2.0, 1200 / max(side, 1))
+                img = img.resize(
+                    (int(img.size[0] * scale), int(img.size[1] * scale)),
+                    Image.LANCZOS)
+            img = ImageEnhance.Color(img).enhance(1.05)
+            img = ImageEnhance.Contrast(img).enhance(1.04)
+            img = ImageEnhance.Sharpness(img).enhance(1.6)
+            return img.filter(
+                ImageFilter.UnsharpMask(radius=2, percent=68, threshold=3))
+        except Exception:
+            return img
+
+    def toggle_hd_covers(self):
+        self.hd_covers = not self.hd_covers
+        self.cfg["hd_covers"] = self.hd_covers
+        try:
+            save_config(self.cfg)
+        except Exception:
+            pass
+        if self.hd_covers and self.track_id:
+            snap = self.player.snapshot()
+            if snap.get("track_id") == self.track_id:
+                self._load_art(snap)
+        self._show_toast("HD covers "
+                         + ("on" if self.hd_covers else "off"))
+
     def _load_art(self, snap):
-        if not HAVE_PIL or not snap["art_url"]:
+        if not HAVE_PIL:
             return
         url = snap["art_url"]
         track_id = snap["track_id"]
+        title = snap.get("title") or ""
+        artist = snap.get("artist") or ""
+
+        def apply_image(img):
+            if self.track_id != track_id:
+                return
+            self._art_original = img
+            self._cover_img = self._prepare_cover(img)
+            if self.match_cover:
+                self._set_palette(self._extract_palette(img))
+            self._invalidate()
 
         def loader():
+            import io
+
+            img = None
+            if url:
+                try:
+                    req = urllib.request.Request(
+                        url, headers={"User-Agent": "LyrAh/18.0"})
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        data = resp.read()
+                    img = Image.open(io.BytesIO(data)).convert("RGB")
+                    self.root.after(0, lambda im=img: apply_image(im))
+                except Exception:
+                    img = None
+            if not self.hd_covers:
+                return
             try:
-                import io
-
+                hd_url = self._resolve_hd_art_url(title, artist)
+                if not hd_url or hd_url == url:
+                    return
                 req = urllib.request.Request(
-                    url, headers={"User-Agent": "LyrAh/12.0"})
-                with urllib.request.urlopen(req, timeout=10) as resp:
+                    hd_url, headers={"User-Agent": "LyrAh/18.0"})
+                with urllib.request.urlopen(req, timeout=12) as resp:
                     data = resp.read()
-                img = Image.open(io.BytesIO(data)).convert("RGB")
-                palette = self._extract_palette(img)
-                cover = self._prepare_cover(img)
-
-                def apply_art():
-                    if self.track_id != track_id:
-                        return
-                    self._cover_img = cover
-                    if self.match_cover:
-                        self._set_palette(palette)
-
-                self.root.after(0, apply_art)
+                hd = Image.open(io.BytesIO(data)).convert("RGB")
+                if img is not None and max(hd.size) <= max(img.size):
+                    return
+                hd = self._enhance_cover(hd)
+                self.root.after(0, lambda im=hd: apply_image(im))
             except Exception:
                 pass
 
@@ -1653,6 +1823,7 @@ class LyrAh:
         duration_s = (snap["duration_ms"] or 0) / 1000.0
 
         if snap["track_id"] is None:
+            self._mini_update("Press play in Spotify", False)
             if snap["error"]:
                 state = f"Spotify connection problem: {snap['error']}"
             elif not self.player.auth.access_token:
@@ -1681,6 +1852,9 @@ class LyrAh:
             self._on_new_track(snap)
 
         if not self.lines:
+            self._mini_update(
+                f"{snap.get('title', '')} - {snap.get('artist', '')}",
+                snap["playing"])
             key = ("loading", snap["track_id"], w, h)
             if key != self._drawn_key:
                 self._drawn_key = key
@@ -1694,6 +1868,11 @@ class LyrAh:
             return
 
         pos = snap["progress_ms"] / 1000.0 + self.offset
+        _mi = bisect.bisect_right(self.times, pos) - 1
+        if self.lines:
+            self._mini_update(
+                self.lines[_mi][1] if _mi >= 0 else self.lines[0][1],
+                snap["playing"])
 
         if self.style in ("fisheye", "fisheyevisual"):
             self._render_fisheye(pos, snap["playing"], w, h)
@@ -2985,6 +3164,168 @@ class LyrAh:
         self._draw_toast(od, w, h)
         self._blit(frame.convert("RGB"))
 
+    # ---------------------------------------------------------- mini mode --
+    # Needle ships a mini player and a taskbar surface; LyrAh's version
+    # is a slim always-on-top strip above the taskbar showing the current
+    # line. Drag it anywhere; N toggles it.
+    def toggle_mini(self):
+        self.mini_on = not self.mini_on
+        self.cfg["mini_mode"] = self.mini_on
+        try:
+            save_config(self.cfg)
+        except Exception:
+            pass
+        self._mini_apply()
+        self._show_toast("Mini Mode "
+                         + ("on" if self.mini_on else "off"))
+
+    def _mini_apply(self):
+        if not self.mini_on:
+            if self._mini_win is not None:
+                try:
+                    self._mini_win.destroy()
+                except Exception:
+                    pass
+                self._mini_win = None
+                self._mini_label = None
+                self._mini_bar = None
+                self._mini_text = None
+            return
+        if self._mini_win is not None:
+            return
+        win = tk.Toplevel(self.root)
+        win.overrideredirect(True)
+        try:
+            win.attributes("-topmost", True)
+            win.attributes("-alpha", 0.94)
+        except Exception:
+            pass
+        sw = win.winfo_screenwidth()
+        sh = win.winfo_screenheight()
+        width = min(860, max(420, sw - 80))
+        height = 64
+        win.geometry(f"{width}x{height}+{(sw - width) // 2}"
+                     f"+{sh - height - 56}")
+        frame = tk.Frame(win, bg="#050505", highlightthickness=1,
+                         highlightbackground="#2b2b2b")
+        frame.pack(fill="both", expand=True)
+        bar = tk.Frame(frame, bg="#ff3b5c", width=5)
+        bar.pack(side="left", fill="y")
+        lbl = tk.Label(frame, text="LyrAh", bg="#050505", fg="#f2f2f2",
+                       font=("Segoe UI", 17, "bold"), anchor="w")
+        lbl.pack(side="left", fill="both", expand=True, padx=12)
+
+        def press(event):
+            self._mini_drag = (event.x_root - win.winfo_x(),
+                               event.y_root - win.winfo_y())
+
+        def drag(event):
+            if self._mini_drag:
+                win.geometry(f"+{event.x_root - self._mini_drag[0]}"
+                             f"+{event.y_root - self._mini_drag[1]}")
+
+        for widget in (win, frame, bar, lbl):
+            widget.bind("<ButtonPress-1>", press)
+            widget.bind("<B1-Motion>", drag)
+            widget.bind("<Button-3>", self._show_menu)
+        self._mini_win = win
+        self._mini_label = lbl
+        self._mini_bar = bar
+        self._mini_text = None
+
+    def _mini_update(self, text, playing=True):
+        if not self.mini_on:
+            return
+        if self._mini_win is None:
+            self._mini_apply()
+            if self._mini_win is None:
+                return
+        text = " ".join((text or "").split())
+        if len(text) > 92:
+            text = text[:91] + "…"
+        if text == self._mini_text:
+            return
+        self._mini_text = text
+        try:
+            self._mini_label.configure(
+                text=text or "LyrAh",
+                fg="#ffffff" if playing else "#9a9a9a")
+            r, g, b = self.accent
+            self._mini_bar.configure(bg=f"#{r:02x}{g:02x}{b:02x}")
+        except Exception:
+            pass
+
+    # ----------------------------------------------------------- wallpaper --
+    # Needle bundles wallpapers; LyrAh makes one from the song you are
+    # hearing: blurred cover backdrop, the artwork as a centred card,
+    # title and artist underneath. Saved beside LyrAh.py.
+    def _make_wallpaper(self):
+        if not HAVE_PIL or self._art_original is None:
+            self._show_toast("No cover art loaded yet")
+            return None
+        try:
+            W, H = 1920, 1080
+            cover = self._art_original.convert("RGB")
+            scale = max(W / cover.size[0], H / cover.size[1])
+            bg = cover.resize(
+                (int(cover.size[0] * scale) + 1,
+                 int(cover.size[1] * scale) + 1), Image.LANCZOS)
+            bx = (bg.size[0] - W) // 2
+            by = (bg.size[1] - H) // 2
+            bg = bg.crop((bx, by, bx + W, by + H))
+            bg = bg.filter(ImageFilter.GaussianBlur(radius=34))
+            bg = ImageEnhance.Brightness(bg).enhance(0.52)
+            out = bg.convert("RGBA")
+            side = 720
+            card = cover.resize((side, side), Image.LANCZOS)
+            shadow = Image.new("RGBA", (side + 28, side + 28),
+                               (0, 0, 0, 0))
+            sd = ImageDraw.Draw(shadow)
+            sd.rounded_rectangle([14, 14, side + 14, side + 14],
+                                 radius=30, fill=(0, 0, 0, 160))
+            shadow = shadow.filter(ImageFilter.GaussianBlur(radius=12))
+            cx = (W - side) // 2
+            cy = (H - side) // 2 - 44
+            out.alpha_composite(shadow, (cx - 14, cy - 14))
+            out.alpha_composite(card.convert("RGBA"), (cx, cy))
+            d = ImageDraw.Draw(out)
+            title = self._now_title or "LyrAh"
+            artist = self._now_artist or ""
+            tf = self._pil_font(46)
+            tw = tf.getlength(title)
+            d.text(((W - tw) / 2, cy + side + 30), title, font=tf,
+                   fill=(245, 245, 245, 255))
+            if artist:
+                af = self._pil_font(29)
+                tw = af.getlength(artist)
+                d.text(((W - tw) / 2, cy + side + 90), artist, font=af,
+                       fill=(205, 205, 205, 255))
+            path = os.path.join(HERE, "lyrah_wallpaper.jpg")
+            out.convert("RGB").save(path, quality=92)
+            return path
+        except Exception:
+            self._show_toast("Wallpaper failed")
+            return None
+
+    def _save_wallpaper(self):
+        if self._make_wallpaper():
+            self._show_toast("Wallpaper saved beside LyrAh.py")
+
+    def _set_wallpaper(self):
+        path = self._make_wallpaper()
+        if not path:
+            return
+        if sys.platform == "win32":
+            try:
+                import ctypes
+
+                ctypes.windll.user32.SystemParametersInfoW(20, 0, path, 3)
+                self._show_toast("Wallpaper set")
+            except Exception:
+                self._show_toast("Could not set wallpaper")
+        else:
+            self._show_toast("Wallpaper saved - set it from your OS")
+
     # ------------------------------------------------------ ambient rim --
     # A Lumn-style glowing ring around the screen edge, in the current
     # cover's colours. It lives in its own borderless topmost window;
@@ -3169,6 +3510,7 @@ class LyrAh:
         self._drawn_key = None
         self._last_frame_pos = -1.0
         self._cover_img = None
+        self._art_original = None
         profile = self.cfg.get("profiles", {}).get(self.track_id)
         if profile:
             style = profile.get("style")
