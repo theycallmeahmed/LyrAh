@@ -8,10 +8,6 @@ LyrAh turns your screen (or your TV) into a word-by-word animated lyrics display
 
 ## Screenshots
 
-**Constellation** — words land one by one, joined by light (Starboy, live):
-
-![Constellation style](https://ahmrah.tech/lyrah/screenshot-constellation.png)
-
 **iMessage** — lyrics as a chat thread, typing in word by word:
 
 ![iMessage style](https://ahmrah.tech/lyrah/screenshot-imessage.png)
@@ -23,10 +19,6 @@ LyrAh turns your screen (or your TV) into a word-by-word animated lyrics display
 **Codestyle** — lyrics in a code editor, typed live:
 
 ![Codestyle](https://ahmrah.tech/lyrah/screenshot-codestyle.png)
-
-**Right-click menu** — every option, no keyboard needed:
-
-![Right-click menu](https://ahmrah.tech/lyrah/screenshot-menu.png)
 
 ## What it does
 
