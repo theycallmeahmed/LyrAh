@@ -1,11 +1,13 @@
 """
 LyrAh by AHMRAH — free, open-source synced lyrics for Spotify (Windows).
 
-Word-by-word animated lyrics in 10 visual styles (Constellation, Aurora,
-Living Canvas, Ambient Glow, Inkfall, Fisheye, Editorial, Code, Urdu Cinema,
-Stack) that follow your Spotify playback in real time. Lyrics come from
-LRCLIB; playback position from your own Spotify app via the Spotify Web API
-(PKCE — no client secret, nothing leaves your machine except Spotify/LRCLIB
+Word-by-word animated lyrics in 11 visual styles (Constellation, Aurora,
+Living Canvas, Ambient Glow, Inkfall, Fisheye, Editorial, Code, iMessage,
+Urdu Cinema, Stack) that follow your Spotify playback in real time. Lyrics
+come from
+LRCLIB; playback position comes from your own Spotify app via the Spotify
+Web API (PKCE — no client secret, nothing leaves your machine except
+Spotify/LRCLIB
 calls). Profanity censor, album-palette colours, Urdu script support,
 multi-monitor fullscreen.
 
@@ -484,10 +486,13 @@ SYSTEM_FONTS = [r"C:\Windows\Fonts\segoeuib.ttf",
 
 
 class LyrAh:
-    """LyrAh v12.
+    """LyrAh v13.
 
     Styles (S): Constellation - Aurora - Living Canvas - Ambient Glow -
-    Inkfall - Fisheye - Editorial - Codestyle - Urdu Cinema - Stack.
+    Inkfall - Fisheye - Editorial - Codestyle - iMessage - Urdu Cinema -
+    Stack. iMessage is a chat-thread look on pure black: lyric lines land
+    as bubbles, dark on the left and blue on the right, the current line
+    typing in word by word as its bubble grows.
     Ambient Glow is the room-lighting mode: a palette wash that breathes
     and pulses as words land. X toggles the censor (explicit words show
     as *****). Fonts (T) beside the app; any missing or *invalid* font
@@ -513,7 +518,8 @@ class LyrAh:
                       "in", "on", "at", "it", "is", "i", "you", "me",
                       "my", "we", "so", "if", "as", "be", "do"}
     STYLES = ("constellation", "aurora", "canvas", "glow", "inkfall",
-              "fisheye", "editorial", "codestyle", "urdu", "stack")
+              "fisheye", "editorial", "codestyle", "imessage", "urdu",
+              "stack")
 
     def __init__(self, root, player, cfg):
         self.root = root
@@ -634,7 +640,8 @@ class LyrAh:
         self._frame_item = None
         self.canvas.delete("all")
         self._save_profile()
-        self._show_toast(f"Style: {self.style.capitalize()}")
+        self._show_toast("Style: " + {"imessage": "iMessage"}.get(
+            self.style, self.style.capitalize()))
         self._invalidate()
 
     def cycle_font(self):
@@ -1163,6 +1170,9 @@ class LyrAh:
             if self.style == "inkfall":
                 self._render_inkfall(idx, pos, duration_s, w, h)
                 return
+            if self.style == "imessage":
+                self._render_imessage(idx, pos, duration_s, w, h)
+                return
             if self.style in ("aurora", "editorial"):
                 self._render_lines_style(idx, pos, duration_s, w, h)
                 return
@@ -1191,6 +1201,8 @@ class LyrAh:
             self._render_urdu(idx, pos, duration_s, w, h)
         elif self.style == "codestyle":
             self._render_codestyle(idx, pos, duration_s, w, h)
+        elif self.style == "imessage":
+            self._render_imessage(idx, pos, duration_s, w, h)
         else:
             self._render_stack(idx, words, cur, w, h)
 
@@ -1618,6 +1630,127 @@ class LyrAh:
                 od.text((x, y), " ".join(words), font=lfont,
                         fill=(88, 96, 108, 255))
             y += line_h
+        self._draw_toast(od, w, h)
+        self._blit(frame.convert("RGB"))
+
+    # --------------------------------------------------------- imessage ---
+    def _render_imessage(self, idx, pos, duration_s, w, h):
+        # Chat-thread look on pure black, after Verci's iMessage template:
+        # lyric lines land as bubbles, dark "received" ones on the left and
+        # blue "sent" ones on the right, each with a little tail. The
+        # current line types in word by word and its bubble grows with it;
+        # the word being sung is full white, words already sung sit a
+        # shade dimmer, and older bubbles fade back as the thread scrolls.
+        key = ("imessage", self.track_id, idx, round(pos * 12), w, h,
+               self.font_label)
+        if key == self._drawn_key:
+            return
+        self._drawn_key = key
+
+        frame = Image.new("RGB", (w, h), (0, 0, 0)).convert("RGBA")
+        od = ImageDraw.Draw(frame)
+        if idx < 0 or not self.lines:
+            self._draw_toast(od, w, h)
+            self._blit(frame.convert("RGB"))
+            return
+
+        size = max(20, int(h * 0.032))
+        font = self._pil_font(size, self.font_label)
+        space_w = font.getlength(" ")
+        line_h = int(size * 1.30)
+        pad_x = int(size * 0.62)
+        pad_y = int(size * 0.40)
+        margin = int(w * 0.055)
+        gap = int(size * 0.55)
+        max_text_w = int(w * 0.58) - 2 * pad_x
+        cream = (243, 238, 226)
+        received = (44, 40, 37)
+        sent = (11, 112, 214)
+
+        def shaped(text):
+            if _arabic_ratio(text) > 0.3:
+                try:
+                    import arabic_reshaper
+                    from bidi.algorithm import get_display
+                    return get_display(arabic_reshaper.reshape(text))
+                except Exception:
+                    return text
+            return text
+
+        def word_w(wd):
+            return font.getlength(shaped(wd))
+
+        cur = self._current_word(idx, pos, duration_s)
+        first = max(0, idx - 5)
+        bubbles = []
+        for li in range(first, idx + 1):
+            words = self.lines[li][1].split()
+            if not words:
+                continue
+            is_cur_line = li == idx
+            shown = words[:cur + 1] if is_cur_line else words
+            wrapped = []
+            line_words = []
+            line_w = 0.0
+            for wi, wd in enumerate(shown):
+                ww = word_w(wd)
+                add = ww if not line_words else ww + space_w
+                if line_words and line_w + add > max_text_w:
+                    wrapped.append(line_words)
+                    line_words, line_w = [wi], ww
+                else:
+                    line_words.append(wi)
+                    line_w += add
+            if line_words:
+                wrapped.append(line_words)
+            text_w = 0.0
+            for lw_ in wrapped:
+                lw_w = sum(word_w(words[wi]) for wi in lw_) \
+                    + space_w * (len(lw_) - 1)
+                text_w = max(text_w, lw_w)
+            bw = int(text_w) + 2 * pad_x
+            bh = len(wrapped) * line_h + 2 * pad_y - int(size * 0.30)
+            bubbles.append((li, words, wrapped, bw, bh, is_cur_line))
+
+        total_h = sum(b[4] for b in bubbles) \
+            + gap * max(0, len(bubbles) - 1)
+        y = int(h * 0.90) - total_h
+        for li, words, wrapped, bw, bh, is_cur_line in bubbles:
+            left_side = li % 2 == 0
+            colour = received if left_side else sent
+            x0 = margin if left_side else w - margin - bw
+            age = idx - li
+            dim = 1.0 if is_cur_line else max(0.55, 1.0 - 0.13 * age)
+            fill = tuple(int(c * dim) for c in colour) + (255,)
+            od.rounded_rectangle([x0, y, x0 + bw, y + bh],
+                                 radius=int(size * 0.52), fill=fill)
+            tail_y = y + bh - int(size * 0.10)
+            if left_side:
+                od.polygon([(x0 + int(size * 0.30), tail_y),
+                            (x0 + int(size * 0.02),
+                             y + bh + int(size * 0.20)),
+                            (x0 + int(size * 0.72), tail_y)], fill=fill)
+            else:
+                od.polygon([(x0 + bw - int(size * 0.30), tail_y),
+                            (x0 + bw - int(size * 0.02),
+                             y + bh + int(size * 0.20)),
+                            (x0 + bw - int(size * 0.72), tail_y)],
+                           fill=fill)
+            ty = y + pad_y - int(size * 0.13)
+            for lw_ in wrapped:
+                tx = x0 + pad_x
+                for wi in lw_:
+                    disp = shaped(words[wi])
+                    if is_cur_line and wi == cur:
+                        tcol = (255, 255, 255, 255)
+                    elif is_cur_line:
+                        tcol = tuple(int(c * 0.82) for c in cream) + (255,)
+                    else:
+                        tcol = tuple(int(c * dim) for c in cream) + (255,)
+                    od.text((tx, ty), disp, font=font, fill=tcol)
+                    tx += font.getlength(disp) + space_w
+                ty += line_h
+            y += bh + gap
         self._draw_toast(od, w, h)
         self._blit(frame.convert("RGB"))
 

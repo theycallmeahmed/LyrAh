@@ -4,11 +4,11 @@
 
 LyrAh turns your screen (or your TV) into a word-by-word animated lyrics display that follows whatever is playing on Spotify, in real time. Dark room, big screen, lyrics lighting up word by word — the setup you keep seeing in reels, without paying for a license.
 
-![styles](https://img.shields.io/badge/styles-10-purple) ![price](https://img.shields.io/badge/price-free%20forever-brightgreen) ![platform](https://img.shields.io/badge/platform-Windows-blue)
+![styles](https://img.shields.io/badge/styles-11-purple) ![price](https://img.shields.io/badge/price-free%20forever-brightgreen) ![platform](https://img.shields.io/badge/platform-Windows-blue)
 
 ## What it does
 
-- **10 visual styles** — Constellation (words appear one by one, joined by light), Aurora, Living Canvas, Ambient Glow (the whole screen breathes with the song), Inkfall, Fisheye, Editorial, Code, Urdu Cinema, Stack. Press `S` to cycle.
+- **11 visual styles** — Constellation (words appear one by one, joined by light), Aurora, Living Canvas, Ambient Glow (the whole screen breathes with the song), Inkfall, Fisheye, Editorial, Code, iMessage (lyrics as a chat thread — dark and blue bubbles that type in word by word), Urdu Cinema, Stack. Press `S` to cycle.
 - **Word-by-word sync** — lyrics from [LRCLIB](https://lrclib.net), timed to your playback position from the Spotify Web API.
 - **Album colours** — the palette follows the cover art. Press `C` to toggle.
 - **Urdu script support** — Nastaliq rendering for Urdu songs, with automatic script detection.
