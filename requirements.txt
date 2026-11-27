@@ -1,0 +1,4 @@
+Pillow>=10.0
+truststore>=0.9
+arabic-reshaper>=3.0
+python-bidi>=0.4
