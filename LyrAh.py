@@ -189,6 +189,8 @@ class Player:
         self.art_url = None
         self._base_progress = 0
         self._base_time = time.monotonic()
+        self._corr_from = None
+        self._corr_t0 = 0.0
         self._playing = False
         self.error = None
         threading.Thread(target=self._loop, daemon=True).start()
@@ -235,21 +237,50 @@ class Player:
                 self._playing = False
                 return
             item = payload["item"]
+            now = time.monotonic()
+            server = payload.get("progress_ms") or 0
+            # If the local interpolation has drifted a little from the
+            # server (it always does - the API value is stale on arrival),
+            # blend the correction in over half a second instead of
+            # snapping, so the words never visibly jump once a second.
+            current = self._base_progress
+            if self._playing:
+                current += int((now - self._base_time) * 1000)
+            if (item["id"] == self.track_id and self._playing
+                    and bool(payload.get("is_playing"))
+                    and abs(server - current) < 500):
+                self._corr_from = current
+                self._corr_t0 = now
+            else:
+                self._corr_from = None
             self.track_id = item["id"]
             self.title = item["name"]
             self.artist = ", ".join(a["name"] for a in item.get("artists", []))
             self.duration_ms = item.get("duration_ms", 0)
             images = (item.get("album") or {}).get("images") or []
             self.art_url = images[0]["url"] if images else None
-            self._base_progress = payload.get("progress_ms") or 0
-            self._base_time = time.monotonic()
+            self._base_progress = server
+            self._base_time = now
             self._playing = bool(payload.get("is_playing"))
 
     def snapshot(self):
         with self.lock:
+            now = time.monotonic()
             progress = self._base_progress
             if self._playing:
-                progress += int((time.monotonic() - self._base_time) * 1000)
+                elapsed = int((now - self._base_time) * 1000)
+                if self._corr_from is not None:
+                    k = (now - self._corr_t0) / 0.5
+                    if k >= 1.0:
+                        self._corr_from = None
+                        progress += elapsed
+                    else:
+                        local = self._corr_from + int(
+                            (now - self._corr_t0) * 1000)
+                        target = self._base_progress + elapsed
+                        progress = int(local + (target - local) * k)
+                else:
+                    progress += elapsed
             if self.duration_ms:
                 progress = min(progress, self.duration_ms)
             return {
@@ -488,7 +519,7 @@ SYSTEM_FONTS = [r"C:\Windows\Fonts\segoeuib.ttf",
 
 
 class LyrAh:
-    """LyrAh v14.
+    """LyrAh v15.
 
     Styles (S): Constellation - Aurora - Living Canvas - Ambient Glow -
     Inkfall - Fisheye - Editorial - Codestyle - iMessage - Urdu Cinema -
@@ -496,7 +527,10 @@ class LyrAh:
     as bubbles, dark on the left and blue on the right, the current line
     typing in word by word as its bubble grows. Right-click opens the
     full options menu — style, keep-awake, font, text size, display and
-    colours — the same options Verci keeps in its Mac menu bar.
+    colours — the same options Verci keeps in its Mac menu bar. Motion
+    runs at up to 60 fps: the render tick is 16 ms, frames step every
+    1/30 s of song position, and the once-a-second Spotify poll
+    correction is blended in over half a second instead of snapping.
     Ambient Glow is the room-lighting mode: a palette wash that breathes
     and pulses as words land. X toggles the censor (explicit words show
     as *****). Fonts (T) beside the app; any missing or *invalid* font
@@ -1312,7 +1346,7 @@ class LyrAh:
             self._render()
         except Exception:
             pass
-        self.root.after(40, self.tick)
+        self.root.after(16, self.tick)
 
     def _render(self):
         self._tick_palette()
@@ -1608,7 +1642,7 @@ class LyrAh:
 
     def _render_lines_style(self, idx, pos, duration_s, w, h):
         style = self.style
-        key = (style, self.track_id, idx, round(pos * 12), w, h,
+        key = (style, self.track_id, idx, round(pos * 30), w, h,
                self.font_label, self.accent)
         if key == self._drawn_key:
             return
@@ -1735,12 +1769,12 @@ class LyrAh:
         if not self.word_stream:
             return
         if not playing and self._drawn_key == ("fish", self.track_id,
-                                               round(pos, 1), w, h):
+                                               round(pos * 30), w, h):
             return
         if playing and abs(pos - self._last_frame_pos) < 0.012:
             return
         self._last_frame_pos = pos
-        self._drawn_key = ("fish", self.track_id, round(pos, 1), w, h)
+        self._drawn_key = ("fish", self.track_id, round(pos * 30), w, h)
 
         gi = bisect.bisect_right(self.stream_starts, pos) - 1
         frame = self._glow_base_pil(w, h).convert("RGBA")
@@ -1775,7 +1809,7 @@ class LyrAh:
                 self._drawn_key[2] == idx:
             return
         self._last_frame_pos = pos
-        self._drawn_key = ("code", self.track_id, idx, round(pos * 10),
+        self._drawn_key = ("code", self.track_id, idx, round(pos * 30),
                            w, h, self.font_label)
 
         import math
@@ -1854,7 +1888,7 @@ class LyrAh:
         # current line types in word by word and its bubble grows with it;
         # the word being sung is full white, words already sung sit a
         # shade dimmer, and older bubbles fade back as the thread scrolls.
-        key = ("imessage", self.track_id, idx, round(pos * 12), w, h,
+        key = ("imessage", self.track_id, idx, round(pos * 30), w, h,
                self.font_label)
         if key == self._drawn_key:
             return
@@ -2049,7 +2083,7 @@ class LyrAh:
 
     # ------------------------------------------- living canvas/inkfall ---
     def _render_canvas(self, idx, pos, duration_s, w, h):
-        key = ("canvas", self.track_id, idx, round(pos * 12), w, h,
+        key = ("canvas", self.track_id, idx, round(pos * 30), w, h,
                self.font_label, self.accent, self._cover_img is not None)
         if key == self._drawn_key:
             return
@@ -2093,7 +2127,7 @@ class LyrAh:
         palette that breathes slowly, pulses each time a word lands and
         lifts on the chorus, with the current line centred over it.
         Made for the TV in a dark room."""
-        key = ("glow", self.track_id, idx, round(pos * 12), w, h,
+        key = ("glow", self.track_id, idx, round(pos * 30), w, h,
                self.font_label, self.accent, self.glow_rgb)
         if key == self._drawn_key:
             return
@@ -2129,7 +2163,7 @@ class LyrAh:
         self._blit(frame.convert("RGB"))
 
     def _render_inkfall(self, idx, pos, duration_s, w, h):
-        key = ("ink", self.track_id, idx, round(pos * 16), w, h,
+        key = ("ink", self.track_id, idx, round(pos * 30), w, h,
                self.font_label, self.accent)
         if key == self._drawn_key:
             return
@@ -2266,7 +2300,7 @@ class LyrAh:
                 pass
 
     def _render_urdu_inner(self, idx, pos, duration_s, w, h):
-        key = ("urdu", self.track_id, idx, round(pos * 12), w, h,
+        key = ("urdu", self.track_id, idx, round(pos * 30), w, h,
                self.accent)
         if key == self._drawn_key:
             return
