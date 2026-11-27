@@ -891,7 +891,7 @@ class LyrAh:
         self._rim_pal_since = 0.0
         if self.rim.get("on"):
             self.root.after(800, self._rim_apply)
-        # Needle-inspired extras: HD cover resolution, a Mini Mode lyric
+        # Extras: HD cover resolution, a Mini Mode lyric
         # strip and cover wallpapers.
         self.hd_covers = bool(cfg.get("hd_covers", True))
         self._art_original = None
@@ -1433,11 +1433,11 @@ class LyrAh:
             return None
 
     # ------------------------------------------------------------ HD covers
-    # Needle identifies the recording through MusicBrainz/iTunes/Deezer,
-    # pulls the largest cover it can find and upscales it on-device with
-    # a ~200 MB AI model. LyrAh keeps the same chain but stays a single
-    # light file: largest official artwork first, then a careful Lanczos
-    # upscale + detail pass when the best available art is still small.
+    # Identify the recording through MusicBrainz/iTunes/Deezer, pull the
+    # largest cover available, and enhance it on-device - the same chain
+    # the big paid apps use, but kept to a single light file: largest
+    # official artwork first, then a careful Lanczos upscale + detail
+    # pass when the best available art is still small.
     @staticmethod
     def _norm_text(text):
         text = (text or "").lower()
@@ -3165,9 +3165,8 @@ class LyrAh:
         self._blit(frame.convert("RGB"))
 
     # ---------------------------------------------------------- mini mode --
-    # Needle ships a mini player and a taskbar surface; LyrAh's version
-    # is a slim always-on-top strip above the taskbar showing the current
-    # line. Drag it anywhere; N toggles it.
+    # A slim always-on-top lyric strip above the taskbar showing the
+    # current line. Drag it anywhere; N toggles it.
     def toggle_mini(self):
         self.mini_on = not self.mini_on
         self.cfg["mini_mode"] = self.mini_on
@@ -3256,9 +3255,9 @@ class LyrAh:
             pass
 
     # ----------------------------------------------------------- wallpaper --
-    # Needle bundles wallpapers; LyrAh makes one from the song you are
-    # hearing: blurred cover backdrop, the artwork as a centred card,
-    # title and artist underneath. Saved beside LyrAh.py.
+    # Make a wallpaper from the song you are hearing: blurred cover
+    # backdrop, the artwork as a centred card, title and artist
+    # underneath. Saved beside LyrAh.py.
     def _make_wallpaper(self):
         if not HAVE_PIL or self._art_original is None:
             self._show_toast("No cover art loaded yet")
