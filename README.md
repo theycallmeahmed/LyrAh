@@ -8,9 +8,9 @@ LyrAh turns your screen (or your TV) into a word-by-word animated lyrics display
 
 ## Screenshots
 
-**iMessage** — lyrics as a chat thread, typing in word by word:
+**Native Design** — lyrics as a chat thread: the line being sung lands as a whole blue bubble, the next lines wait below in grey:
 
-![iMessage style](https://ahmrah.tech/lyrah/screenshot-imessage.png)
+![Native Design style](https://ahmrah.tech/lyrah/screenshot-imessage.png)
 
 **Aurora** — the current word lights up over a breathing gradient:
 
@@ -22,7 +22,7 @@ LyrAh turns your screen (or your TV) into a word-by-word animated lyrics display
 
 ## What it does
 
-- **11 visual styles** — Constellation (words appear one by one, joined by light), Aurora, Living Canvas, Ambient Glow (the whole screen breathes with the song), Inkfall, Fisheye, Editorial, Code, iMessage (lyrics as a chat thread — dark and blue bubbles that type in word by word), Urdu Cinema, Stack. Press `S` to cycle.
+- **11 visual styles** — Constellation (words appear one by one, joined by light), Aurora, Living Canvas, Ambient Glow (the whole screen breathes with the song), Inkfall, Fisheye, Editorial, Code, Native Design (lyrics as a chat thread — the sung line in blue, the next lines waiting in grey), Urdu Cinema, Stack. Press `S` to cycle.
 - **Word-by-word sync** — lyrics from [LRCLIB](https://lrclib.net), timed to your playback position from the Spotify Web API.
 - **Album colours** — the palette follows the cover art. Press `C` to toggle.
 - **Urdu script support** — Nastaliq rendering for Urdu songs, with automatic script detection.

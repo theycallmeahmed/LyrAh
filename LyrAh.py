@@ -519,7 +519,7 @@ SYSTEM_FONTS = [r"C:\Windows\Fonts\segoeuib.ttf",
 
 
 class LyrAh:
-    """LyrAh v15.
+    """LyrAh v16.
 
     Styles (S): Constellation - Aurora - Living Canvas - Ambient Glow -
     Inkfall - Fisheye - Editorial - Codestyle - iMessage - Urdu Cinema -
@@ -562,7 +562,7 @@ class LyrAh:
                    "canvas": "Living Canvas", "glow": "Ambient Glow",
                    "inkfall": "Inkfall", "fisheye": "Fisheye",
                    "editorial": "Editorial", "codestyle": "Codestyle",
-                   "imessage": "iMessage", "urdu": "Urdu Cinema",
+                   "imessage": "Native Design", "urdu": "Urdu Cinema",
                    "stack": "Stack"}
 
     def __init__(self, root, player, cfg):
@@ -1882,12 +1882,14 @@ class LyrAh:
 
     # --------------------------------------------------------- imessage ---
     def _render_imessage(self, idx, pos, duration_s, w, h):
-        # Chat-thread look on pure black, after Verci's iMessage template:
-        # lyric lines land as bubbles, dark "received" ones on the left and
-        # blue "sent" ones on the right, each with a little tail. The
-        # current line types in word by word and its bubble grows with it;
-        # the word being sung is full white, words already sung sit a
-        # shade dimmer, and older bubbles fade back as the thread scrolls.
+        # Native Design, matched to Verci's own reel footage: a thread of
+        # right-aligned bubbles on pure black. The line being sung is a
+        # bright blue bubble, shown whole from its first moment - no word
+        # typing in this style. The next two lines wait underneath in
+        # charcoal, exactly as they will be sung, and flip blue when their
+        # turn comes; lines already sung stay above in dimming blue. When
+        # the song steps to the next line the whole thread glides up one
+        # slot instead of jumping.
         key = ("imessage", self.track_id, idx, round(pos * 30), w, h,
                self.font_label)
         if key == self._drawn_key:
@@ -1896,7 +1898,7 @@ class LyrAh:
 
         frame = Image.new("RGB", (w, h), (0, 0, 0)).convert("RGBA")
         od = ImageDraw.Draw(frame)
-        if idx < 0 or not self.lines:
+        if not self.lines:
             self._draw_toast(od, w, h)
             self._blit(frame.convert("RGB"))
             return
@@ -1910,9 +1912,9 @@ class LyrAh:
         margin = int(w * 0.055)
         gap = int(size * 0.55)
         max_text_w = int(w * 0.58) - 2 * pad_x
-        cream = (243, 238, 226)
-        received = (44, 40, 37)
-        sent = (11, 112, 214)
+        white = (255, 255, 255)
+        blue = (11, 112, 214)
+        charcoal = (46, 44, 42)
 
         def shaped(text):
             if _arabic_ratio(text) > 0.3:
@@ -1924,80 +1926,128 @@ class LyrAh:
                     return text
             return text
 
-        def word_w(wd):
-            return font.getlength(shaped(wd))
+        # Window: up to 3 sung lines, the current line, 2 upcoming.
+        if idx < 0:
+            win = list(range(0, min(3, len(self.lines))))
+        else:
+            win = list(range(max(0, idx - 3),
+                             min(len(self.lines), idx + 3)))
 
-        cur = self._current_word(idx, pos, duration_s)
-        first = max(0, idx - 5)
-        bubbles = []
-        for li in range(first, idx + 1):
+        def layout(li):
             words = self.lines[li][1].split()
             if not words:
-                continue
-            is_cur_line = li == idx
-            shown = words[:cur + 1] if is_cur_line else words
-            wrapped = []
-            line_words = []
-            line_w = 0.0
-            for wi, wd in enumerate(shown):
-                ww = word_w(wd)
-                add = ww if not line_words else ww + space_w
-                if line_words and line_w + add > max_text_w:
-                    wrapped.append(line_words)
-                    line_words, line_w = [wi], ww
+                return None
+            wrapped, cur_words, cur_w = [], [], 0.0
+            for wd in words:
+                ww = font.getlength(shaped(wd))
+                add = ww if not cur_words else ww + space_w
+                if cur_words and cur_w + add > max_text_w:
+                    wrapped.append(cur_words)
+                    cur_words, cur_w = [wd], ww
                 else:
-                    line_words.append(wi)
-                    line_w += add
-            if line_words:
-                wrapped.append(line_words)
-            text_w = 0.0
-            for lw_ in wrapped:
-                lw_w = sum(word_w(words[wi]) for wi in lw_) \
-                    + space_w * (len(lw_) - 1)
-                text_w = max(text_w, lw_w)
-            bw = int(text_w) + 2 * pad_x
-            bh = len(wrapped) * line_h + 2 * pad_y - int(size * 0.30)
-            bubbles.append((li, words, wrapped, bw, bh, is_cur_line))
+                    cur_words.append(wd)
+                    cur_w += add
+            if cur_words:
+                wrapped.append(cur_words)
+            text_w = max(
+                sum(font.getlength(shaped(wd)) for wd in lw)
+                + space_w * (len(lw) - 1) for lw in wrapped)
+            return (wrapped, int(text_w) + 2 * pad_x,
+                    len(wrapped) * line_h + 2 * pad_y - int(size * 0.30))
 
-        total_h = sum(b[4] for b in bubbles) \
-            + gap * max(0, len(bubbles) - 1)
-        y = int(h * 0.90) - total_h
-        for li, words, wrapped, bw, bh, is_cur_line in bubbles:
-            left_side = li % 2 == 0
-            colour = received if left_side else sent
-            x0 = margin if left_side else w - margin - bw
-            age = idx - li
-            dim = 1.0 if is_cur_line else max(0.55, 1.0 - 0.13 * age)
-            fill = tuple(int(c * dim) for c in colour) + (255,)
-            od.rounded_rectangle([x0, y, x0 + bw, y + bh],
-                                 radius=int(size * 0.52), fill=fill)
-            tail_y = y + bh - int(size * 0.10)
-            if left_side:
-                od.polygon([(x0 + int(size * 0.30), tail_y),
-                            (x0 + int(size * 0.02),
-                             y + bh + int(size * 0.20)),
-                            (x0 + int(size * 0.72), tail_y)], fill=fill)
+        items = {}
+        for li in win:
+            lay = layout(li)
+            if lay:
+                items[li] = lay
+
+        def positions(window):
+            # y of each line in a window whose current line (its idx) is
+            # anchored at 40% of the height; history above, previews below.
+            ys = {}
+            if not window:
+                return ys
+            cur_li = min(window, key=lambda l: abs(l - idx)) \
+                if idx >= 0 else window[0]
+            y = int(h * 0.40)
+            seq = sorted(window)
+            ci = seq.index(cur_li)
+            for l in reversed(seq[:ci]):
+                y -= items[l][2] + gap
+                ys[l] = y
+            ys[cur_li] = int(h * 0.40)
+            y = int(h * 0.40) + items[cur_li][2] + gap
+            for l in seq[ci + 1:]:
+                ys[l] = y
+                y += items[l][2] + gap
+            return ys
+
+        now = time.monotonic()
+        if getattr(self, "_imsg_idx", None) != idx:
+            self._imsg_prev = getattr(self, "_imsg_last", {})
+            self._imsg_t0 = now
+            self._imsg_idx = idx
+        glide = min(1.0, (now - self._imsg_t0) / 0.45)
+        ease = 1 - (1 - glide) ** 3
+        target = positions(win)
+        prev = self._imsg_prev or {}
+        last = {}
+
+        def bubble(li, y, alpha):
+            wrapped, bw, bh = items[li]
+            if idx < 0 or li > idx:
+                base, dim = charcoal, 1.0
+            elif li == idx:
+                base, dim = blue, 1.0
             else:
-                od.polygon([(x0 + bw - int(size * 0.30), tail_y),
-                            (x0 + bw - int(size * 0.02),
-                             y + bh + int(size * 0.20)),
-                            (x0 + bw - int(size * 0.72), tail_y)],
-                           fill=fill)
+                base = blue
+                dim = max(0.38, 1.0 - 0.20 * (idx - li))
+            fill = tuple(int(c * dim) for c in base)
+            layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            ld = ImageDraw.Draw(layer)
+            x0 = w - margin - bw
+            a = int(255 * alpha)
+            ld.rounded_rectangle([x0, y, x0 + bw, y + bh],
+                                 radius=int(size * 0.52),
+                                 fill=fill + (a,))
+            tail_y = y + bh - int(size * 0.10)
+            ld.polygon([(x0 + bw - int(size * 0.30), tail_y),
+                        (x0 + bw - int(size * 0.02),
+                         y + bh + int(size * 0.20)),
+                        (x0 + bw - int(size * 0.72), tail_y)],
+                       fill=fill + (a,))
+            tcol = tuple(int(c * dim) for c in white) + (a,) \
+                if li <= idx else white + (a,)
             ty = y + pad_y - int(size * 0.13)
-            for lw_ in wrapped:
+            for lw in wrapped:
                 tx = x0 + pad_x
-                for wi in lw_:
-                    disp = shaped(words[wi])
-                    if is_cur_line and wi == cur:
-                        tcol = (255, 255, 255, 255)
-                    elif is_cur_line:
-                        tcol = tuple(int(c * 0.82) for c in cream) + (255,)
-                    else:
-                        tcol = tuple(int(c * dim) for c in cream) + (255,)
-                    od.text((tx, ty), disp, font=font, fill=tcol)
+                for wd in lw:
+                    disp = shaped(wd)
+                    ld.text((tx, ty), disp, font=font, fill=tcol)
                     tx += font.getlength(disp) + space_w
                 ty += line_h
-            y += bh + gap
+            frame.alpha_composite(layer)
+            last[li] = (y, alpha)
+
+        for li in sorted(target):
+            ty_ = target[li]
+            if li in prev and glide < 1.0:
+                py_, pa_ = prev[li]
+                y = py_ + (ty_ - py_) * ease
+                alpha = pa_ + (1.0 - pa_) * ease
+            elif li in prev:
+                y, alpha = ty_, 1.0
+            else:
+                y, alpha = ty_, ease if li <= idx else 1.0
+            bubble(li, int(y), alpha)
+        # Lines that just left the window glide up and fade out.
+        if glide < 1.0:
+            for li, (py_, pa_) in prev.items():
+                if li not in target and li in items:
+                    bubble(li, int(py_ - (items[li][2] + gap) * ease),
+                           pa_ * (1 - ease))
+                    last.pop(li, None)
+        self._imsg_last = last
         self._draw_toast(od, w, h)
         self._blit(frame.convert("RGB"))
 
