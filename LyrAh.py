@@ -49,13 +49,16 @@ except Exception:
     pass
 
 try:
-    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageTk
+    from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageTk
 
     HAVE_PIL = True
 except Exception:
     HAVE_PIL = False
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+if getattr(sys, "frozen", False):
+    HERE = os.path.dirname(os.path.abspath(sys.executable))
+else:
+    HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(HERE, "lyrah_spotify.json")
 if not os.path.exists(CONFIG_PATH):
     _legacy = os.path.join(HERE, "lyricsapp_spotify.json")
@@ -679,7 +682,7 @@ SYSTEM_FONTS = [r"C:\Windows\Fonts\segoeuib.ttf",
 
 
 class LyrAh:
-    """LyrAh v18.
+    """LyrAh v19.
 
     Styles (S): Constellation - Aurora - Living Canvas - Ambient Glow -
     Inkfall - Fisheye - Editorial - Codestyle - iMessage - Urdu Cinema -
@@ -880,6 +883,11 @@ class LyrAh:
             self.rim.setdefault(_k, _v)
         self._rim_win = None
         self._rim_label = None
+        self._rim_hwnd = None
+        self._rim_layered = False
+        self._rim_bgra = []
+        self._rim_size = (0, 0)
+        self._rim_photo_cache = {}
         self._rim_frames = []
         self._rim_key = None
         self._rim_level = -1
@@ -3163,6 +3171,478 @@ class LyrAh:
                 x += widths[wi] + space
         self._draw_toast(od, w, h)
         self._blit(frame.convert("RGB"))
+
+    # ---------------------------------------------------------- mini mode --
+    # A slim always-on-top lyric strip above the taskbar showing the
+    # current line. Drag it anywhere; N toggles it.
+    def toggle_mini(self):
+        self.mini_on = not self.mini_on
+        self.cfg["mini_mode"] = self.mini_on
+        try:
+            save_config(self.cfg)
+        except Exception:
+            pass
+        self._mini_apply()
+        self._show_toast("Mini Mode "
+                         + ("on" if self.mini_on else "off"))
+
+    def _mini_apply(self):
+        if not self.mini_on:
+            if self._mini_win is not None:
+                try:
+                    self._mini_win.destroy()
+                except Exception:
+                    pass
+                self._mini_win = None
+                self._mini_label = None
+                self._mini_bar = None
+                self._mini_text = None
+            return
+        if self._mini_win is not None:
+            return
+        win = tk.Toplevel(self.root)
+        win.withdraw()
+        try:
+            win.wm_overrideredirect(1)
+        except Exception:
+            try:
+                win.overrideredirect(True)
+            except Exception:
+                pass
+        try:
+            win.attributes("-topmost", True)
+            win.attributes("-alpha", 0.94)
+        except Exception:
+            pass
+        sw = win.winfo_screenwidth()
+        sh = win.winfo_screenheight()
+        width = min(860, max(420, sw - 80))
+        height = 64
+        win.geometry(f"{width}x{height}+{(sw - width) // 2}"
+                     f"+{sh - height - 56}")
+        frame = tk.Frame(win, bg="#050505", highlightthickness=1,
+                         highlightbackground="#2b2b2b")
+        frame.pack(fill="both", expand=True)
+        bar = tk.Frame(frame, bg="#ff3b5c", width=5)
+        bar.pack(side="left", fill="y")
+        lbl = tk.Label(frame, text="LyrAh", bg="#050505", fg="#f2f2f2",
+                       font=("Segoe UI", 17, "bold"), anchor="w")
+        lbl.pack(side="left", fill="both", expand=True, padx=12)
+
+        def press(event):
+            self._mini_drag = (event.x_root - win.winfo_x(),
+                               event.y_root - win.winfo_y())
+
+        def drag(event):
+            if self._mini_drag:
+                win.geometry(f"+{event.x_root - self._mini_drag[0]}"
+                             f"+{event.y_root - self._mini_drag[1]}")
+
+        for widget in (win, frame, bar, lbl):
+            widget.bind("<ButtonPress-1>", press)
+            widget.bind("<B1-Motion>", drag)
+            widget.bind("<Button-3>", self._show_menu)
+        self._mini_win = win
+        self._mini_label = lbl
+        self._mini_bar = bar
+        self._mini_text = None
+        win.deiconify()
+
+    def _mini_update(self, text, playing=True):
+        if not self.mini_on:
+            return
+        if self._mini_win is None:
+            self._mini_apply()
+            if self._mini_win is None:
+                return
+        text = " ".join((text or "").split())
+        if len(text) > 92:
+            text = text[:91] + "…"
+        if text == self._mini_text:
+            return
+        self._mini_text = text
+        try:
+            self._mini_label.configure(
+                text=text or "LyrAh",
+                fg="#ffffff" if playing else "#9a9a9a")
+            r, g, b = self.accent
+            self._mini_bar.configure(bg=f"#{r:02x}{g:02x}{b:02x}")
+        except Exception:
+            pass
+
+    # ----------------------------------------------------------- wallpaper --
+    # Make a wallpaper from the song you are hearing: blurred cover
+    # backdrop, the artwork as a centred card, title and artist
+    # underneath. Saved beside LyrAh.py.
+    def _make_wallpaper(self):
+        if not HAVE_PIL or self._art_original is None:
+            self._show_toast("No cover art loaded yet")
+            return None
+        try:
+            W, H = 1920, 1080
+            cover = self._art_original.convert("RGB")
+            scale = max(W / cover.size[0], H / cover.size[1])
+            bg = cover.resize(
+                (int(cover.size[0] * scale) + 1,
+                 int(cover.size[1] * scale) + 1), Image.LANCZOS)
+            bx = (bg.size[0] - W) // 2
+            by = (bg.size[1] - H) // 2
+            bg = bg.crop((bx, by, bx + W, by + H))
+            bg = bg.filter(ImageFilter.GaussianBlur(radius=34))
+            bg = ImageEnhance.Brightness(bg).enhance(0.52)
+            out = bg.convert("RGBA")
+            side = 720
+            card = cover.resize((side, side), Image.LANCZOS)
+            shadow = Image.new("RGBA", (side + 28, side + 28),
+                               (0, 0, 0, 0))
+            sd = ImageDraw.Draw(shadow)
+            sd.rounded_rectangle([14, 14, side + 14, side + 14],
+                                 radius=30, fill=(0, 0, 0, 160))
+            shadow = shadow.filter(ImageFilter.GaussianBlur(radius=12))
+            cx = (W - side) // 2
+            cy = (H - side) // 2 - 44
+            out.alpha_composite(shadow, (cx - 14, cy - 14))
+            out.alpha_composite(card.convert("RGBA"), (cx, cy))
+            d = ImageDraw.Draw(out)
+            title = self._now_title or "LyrAh"
+            artist = self._now_artist or ""
+            tf = self._pil_font(46)
+            tw = tf.getlength(title)
+            d.text(((W - tw) / 2, cy + side + 30), title, font=tf,
+                   fill=(245, 245, 245, 255))
+            if artist:
+                af = self._pil_font(29)
+                tw = af.getlength(artist)
+                d.text(((W - tw) / 2, cy + side + 90), artist, font=af,
+                       fill=(205, 205, 205, 255))
+            path = os.path.join(HERE, "lyrah_wallpaper.jpg")
+            out.convert("RGB").save(path, quality=92)
+            return path
+        except Exception:
+            self._show_toast("Wallpaper failed")
+            return None
+
+    def _save_wallpaper(self):
+        if self._make_wallpaper():
+            self._show_toast("Wallpaper saved beside LyrAh.py")
+
+    def _set_wallpaper(self):
+        path = self._make_wallpaper()
+        if not path:
+            return
+        if sys.platform == "win32":
+            try:
+                import ctypes
+
+                ctypes.windll.user32.SystemParametersInfoW(20, 0, path, 3)
+                self._show_toast("Wallpaper set")
+            except Exception:
+                self._show_toast("Could not set wallpaper")
+        else:
+            self._show_toast("Wallpaper saved - set it from your OS")
+
+    # ------------------------------------------------------ ambient rim --
+    # A glowing ring of light around the screen edge, in the current
+    # cover's colours. On Windows it is a per-pixel-alpha layered
+    # window (UpdateLayeredWindow): the centre is truly transparent,
+    # the glow is a soft falloff with light spilling inward, and clicks
+    # pass through. Other platforms fall back to a colour-keyed window.
+    # The pulse on line changes stands in for true audio beat sync,
+    # which needs system-audio capture this app does not do.
+    def _rim_save(self):
+        self.cfg["rim"] = self.rim
+        try:
+            save_config(self.cfg)
+        except Exception:
+            pass
+
+    def _rim_toggle(self):
+        self.rim["on"] = not self.rim.get("on")
+        self._rim_save()
+        self._rim_apply()
+
+    def _rim_set(self, key, value):
+        self.rim[key] = value
+        self._rim_key = None  # force a frame rebuild
+        self._rim_save()
+
+    def _rim_apply(self):
+        if not self.rim.get("on"):
+            if self._rim_win is not None:
+                try:
+                    self._rim_win.destroy()
+                except Exception:
+                    pass
+                self._rim_win = None
+                self._rim_label = None
+                self._rim_hwnd = None
+                self._rim_layered = False
+                self._rim_visible = False
+            return
+        if self._rim_win is not None:
+            return
+        try:
+            win = tk.Toplevel(self.root)
+            # Set the borderless flag BEFORE the window is ever mapped:
+            # calling overrideredirect on an already-visible window is
+            # what produced the "expected boolean value but got None"
+            # TclError on Windows.
+            win.withdraw()
+            try:
+                win.wm_overrideredirect(1)
+            except Exception:
+                try:
+                    win.overrideredirect(True)
+                except Exception:
+                    pass
+            try:
+                win.attributes("-topmost", True)
+            except Exception:
+                pass
+            w = win.winfo_screenwidth()
+            h = win.winfo_screenheight()
+            win.geometry(f"{w}x{h}+0+0")
+            self._rim_win = win
+            self._rim_label = None
+            self._rim_hwnd = None
+            self._rim_layered = False
+            self._rim_key = None
+            self._rim_visible = True
+            if sys.platform == "win32":
+                try:
+                    import ctypes
+
+                    win.update_idletasks()
+                    hwnd = ctypes.windll.user32.GetParent(
+                        win.winfo_id()) or win.winfo_id()
+                    ex = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
+                    ctypes.windll.user32.SetWindowLongW(
+                        hwnd, -20, ex | 0x80000 | 0x20 | 0x80 | 0x8000000)
+                    self._rim_hwnd = hwnd
+                    self._rim_layered = True
+                except Exception:
+                    self._rim_hwnd = None
+                    self._rim_layered = False
+            if not self._rim_layered:
+                try:
+                    win.attributes("-transparentcolor", "black")
+                except Exception:
+                    pass  # unsupported here; ring still draws
+                lbl = tk.Label(win, bg="black", borderwidth=0,
+                               highlightthickness=0)
+                lbl.place(x=0, y=0, relwidth=1, relheight=1)
+                self._rim_label = lbl
+            win.deiconify()
+        except Exception:
+            self._rim_win = None
+            self._rim_hwnd = None
+            self._rim_layered = False
+            self._show_toast("Ambient Rim could not start on this system")
+
+    def _rim_build_frames(self, w, h):
+        thick = {"slim": 3, "standard": 6, "wide": 11}.get(
+            self.rim.get("thickness", "standard"), 6)
+        glow_r, glow_a = {"low": (10, 90), "standard": (22, 130),
+                          "high": (42, 190)}.get(
+                              self.rim.get("glow", "standard"), (22, 130))
+        a = self.accent
+        b = self.accent_pink if self.rim.get("gradient", "2") == "2" else a
+        # two-colour gradient (left-right blended with top-bottom),
+        # masked into a rounded ring at the very edge of the screen
+        grad = Image.new("RGB", (max(w, 2), 1))
+        gd = ImageDraw.Draw(grad)
+        for x in range(max(w, 2)):
+            t = x / max(w - 1, 1)
+            gd.point((x, 0), fill=tuple(
+                int(a[i] + (b[i] - a[i]) * t) for i in range(3)))
+        grad = grad.resize((w, h))
+        r = int(min(w, h) * 0.02)
+        ring_mask = Image.new("L", (w, h), 0)
+        md = ImageDraw.Draw(ring_mask)
+        md.rounded_rectangle([0, 0, w - 1, h - 1], radius=r,
+                             outline=255, width=thick)
+        ring = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ring.paste(grad, (0, 0), ring_mask)
+        glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        glow.paste(grad, (0, 0), ring_mask)
+        glow = glow.filter(ImageFilter.GaussianBlur(radius=glow_r))
+        ga = glow.getchannel("A").point(lambda v: v * glow_a // 255)
+        glow.putalpha(ga)
+        # inner spill: a wide, faint band of light falling inward from
+        # the edge - this is what makes it read as light, not a border
+        outer = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(outer).rounded_rectangle(
+            [0, 0, w - 1, h - 1], radius=r, fill=255)
+        inner = Image.new("L", (w, h), 0)
+        spill_px = 72
+        ImageDraw.Draw(inner).rounded_rectangle(
+            [spill_px, spill_px, w - 1 - spill_px, h - 1 - spill_px],
+            radius=r, fill=255)
+        spill_mask = ImageChops.subtract(outer, inner)
+        spill = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        spill.paste(grad, (0, 0), spill_mask)
+        spill = spill.filter(ImageFilter.GaussianBlur(radius=30))
+        spill.putalpha(spill.getchannel("A").point(
+            lambda v: v * 90 // 255))
+        base_alpha = 0 if self._rim_layered else 255
+        frames = []
+        bgra_frames = []
+        for i in range(8):
+            scale = (i + 1) / 8.0
+            frame = Image.new("RGBA", (w, h), (0, 0, base_alpha))
+            s2 = spill.copy()
+            s2.putalpha(s2.getchannel("A").point(
+                lambda v: int(v * (0.35 + 0.65 * scale))))
+            frame.alpha_composite(s2)
+            g2 = glow.copy()
+            g2.putalpha(g2.getchannel("A").point(
+                lambda v: int(v * scale)))
+            frame.alpha_composite(g2)
+            r2 = ring.copy()
+            r2.putalpha(r2.getchannel("A").point(
+                lambda v: int(v * (0.35 + 0.65 * scale))))
+            frame.alpha_composite(r2)
+            frames.append(frame)
+            if self._rim_layered:
+                alpha = frame.getchannel("A")
+                chans = [ImageChops.multiply(c, alpha)
+                         for c in frame.convert("RGB").split()]
+                bgra = Image.merge("RGBA",
+                                   (chans[2], chans[1], chans[0], alpha))
+                bgra_frames.append(bgra.tobytes())
+        self._rim_frames = frames
+        self._rim_bgra = bgra_frames
+        self._rim_size = (w, h)
+        self._rim_photo_cache = {}
+        self._rim_key = (w, h, a, b, self.rim.get("thickness"),
+                         self.rim.get("glow"),
+                         self.rim.get("gradient"))
+        self._rim_level = -1
+
+    def _rim_blit(self, data, w, h):
+        """Push one premultiplied BGRA frame to the layered window."""
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            user32 = ctypes.windll.user32
+            gdi32 = ctypes.windll.gdi32
+
+            class BITMAPINFOHEADER(ctypes.Structure):
+                _fields_ = [("biSize", wintypes.DWORD),
+                            ("biWidth", wintypes.LONG),
+                            ("biHeight", wintypes.LONG),
+                            ("biPlanes", wintypes.WORD),
+                            ("biBitCount", wintypes.WORD),
+                            ("biCompression", wintypes.DWORD),
+                            ("biSizeImage", wintypes.DWORD),
+                            ("biXPelsPerMeter", wintypes.LONG),
+                            ("biYPelsPerMeter", wintypes.LONG),
+                            ("biClrUsed", wintypes.DWORD),
+                            ("biClrImportant", wintypes.DWORD)]
+
+            class POINT(ctypes.Structure):
+                _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+            class SIZE(ctypes.Structure):
+                _fields_ = [("cx", wintypes.LONG), ("cy", wintypes.LONG)]
+
+            class BLENDFUNCTION(ctypes.Structure):
+                _fields_ = [("BlendOp", ctypes.c_byte),
+                            ("BlendFlags", ctypes.c_byte),
+                            ("SourceConstantAlpha", ctypes.c_byte),
+                            ("AlphaFormat", ctypes.c_byte)]
+
+            hdc_screen = user32.GetDC(0)
+            hdc_mem = gdi32.CreateCompatibleDC(hdc_screen)
+            bmi = BITMAPINFOHEADER()
+            bmi.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+            bmi.biWidth = w
+            bmi.biHeight = -h  # top-down DIB
+            bmi.biPlanes = 1
+            bmi.biBitCount = 32
+            bmi.biCompression = 0
+            bits = ctypes.c_void_p()
+            hbmp = gdi32.CreateDIBSection(hdc_mem, ctypes.byref(bmi), 0,
+                                          ctypes.byref(bits), None, 0)
+            if not hbmp:
+                gdi32.DeleteDC(hdc_mem)
+                user32.ReleaseDC(0, hdc_screen)
+                return
+            ctypes.memmove(bits, data, len(data))
+            old = gdi32.SelectObject(hdc_mem, hbmp)
+            dst = POINT(0, 0)
+            src = POINT(0, 0)
+            size = SIZE(w, h)
+            blend = BLENDFUNCTION(0, 0, 255, 1)  # AC_SRC_OVER + ALPHA
+            user32.UpdateLayeredWindow(
+                self._rim_hwnd, hdc_screen, ctypes.byref(dst),
+                ctypes.byref(size), hdc_mem, ctypes.byref(src), 0,
+                ctypes.byref(blend), 2)  # ULW_ALPHA
+            gdi32.SelectObject(hdc_mem, old)
+            gdi32.DeleteObject(hbmp)
+            gdi32.DeleteDC(hdc_mem)
+            user32.ReleaseDC(0, hdc_screen)
+        except Exception:
+            pass
+
+    def _rim_update(self, snap):
+        if not self.rim.get("on"):
+            return
+        if self._rim_win is None:
+            self._rim_apply()
+            if self._rim_win is None:
+                return
+        now = time.time()
+        if snap.get("playing"):
+            self._rim_last_play = now
+            if not self._rim_visible:
+                self._rim_win.deiconify()
+                self._rim_visible = True
+        elif self._rim_visible and now - self._rim_last_play > 4:
+            self._rim_win.withdraw()
+            self._rim_visible = False
+        if not self._rim_visible:
+            return
+        pal = (self.accent, self.accent_pink)
+        if pal != self._rim_pal_seen:
+            self._rim_pal_seen = pal
+            self._rim_pal_since = now
+        w = self._rim_win.winfo_screenwidth()
+        h = self._rim_win.winfo_screenheight()
+        want = (w, h, self.accent,
+                self.accent_pink if self.rim.get("gradient", "2") == "2"
+                else self.accent,
+                self.rim.get("thickness"), self.rim.get("glow"),
+                self.rim.get("gradient"))
+        if want != self._rim_key and now - self._rim_pal_since > 0.5:
+            self._rim_build_frames(w, h)
+        if not self._rim_frames:
+            return
+        idx = -1
+        if getattr(self, "times", None):
+            pos = (snap.get("progress_ms") or 0) / 1000.0
+            idx = bisect.bisect_right(self.times, pos) - 1
+        if idx != self._rim_line:
+            self._rim_line = idx
+            self._rim_pulse = 1.0
+        self._rim_pulse *= 0.94
+        if self.rim.get("anim", "sync") == "still":
+            bright = 0.8
+        else:
+            bright = 0.45 + 0.55 * self._rim_pulse
+        level = max(0, min(7, round(bright * 7)))
+        if level != self._rim_level:
+            self._rim_level = level
+            if self._rim_layered and self._rim_bgra:
+                bw, bh = self._rim_size
+                self._rim_blit(self._rim_bgra[level], bw, bh)
+            elif self._rim_label is not None:
+                photo = self._rim_photo_cache.get(level)
+                if photo is None:
+                    photo = ImageTk.PhotoImage(self._rim_frames[level])
+                    self._rim_photo_cache[level] = photo
+                self._rim_label.configure(image=photo)
 
     # ---------------------------------------------------------- mini mode --
     # A slim always-on-top lyric strip above the taskbar showing the
