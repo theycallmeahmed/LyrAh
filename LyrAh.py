@@ -324,7 +324,98 @@ def _arabic_ratio(text):
     return arabic / max(len(text), 1)
 
 
+
+# ------------------------------------------------------- NetEase YRC -----
+# Verci's word timings come from NetEase Cloud Music: its lyric API
+# returns a "yrc" payload where every word carries its own start and
+# duration - [lineStartMs,lineDurMs](wordStartMs,wordDurMs,0)word ...
+# Same public endpoints, no key. LRCLIB stays as the fallback.
+YRC_WORD_RE = re.compile(r"\((\d+),(\d+),\d+\)([^(]*)")
+
+
+def _netease(path, params):
+    qs = urllib.parse.urlencode(params)
+    req = urllib.request.Request(
+        f"https://music.163.com{path}?{qs}",
+        headers={"User-Agent": MODERN_UA,
+                 "Referer": "https://music.163.com/"})
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        return json.loads(resp.read().decode("utf-8", "replace"))
+
+
+def parse_yrc(yrc_text):
+    """Parse NetEase YRC into (lines, spans): lines are (start, text),
+    spans[i] is [(word_start, word_end, word_text), ...] - real per-word
+    timings, the same data Verci renders from."""
+    lines, spans = [], []
+    for raw in yrc_text.splitlines():
+        raw = raw.strip()
+        if not raw.startswith("["):
+            continue  # JSON credit lines and blanks
+        m = re.match(r"\[(\d+),(\d+)\](.*)", raw)
+        if not m:
+            continue
+        start = int(m.group(1)) / 1000.0
+        words, parts = [], []
+        for wm in YRC_WORD_RE.finditer(m.group(3)):
+            ws = int(wm.group(1)) / 1000.0
+            wd = int(wm.group(2)) / 1000.0
+            piece = wm.group(3)
+            if not piece:
+                continue
+            words.append((ws, ws + max(wd, 0.05), piece))
+            parts.append(piece)
+        joined = ""
+        for piece in parts:
+            if (joined and not joined[-1].isspace()
+                    and not piece[0].isspace()
+                    and joined[-1].isalnum() and piece[0].isalnum()):
+                joined += " "
+            joined += piece
+        text = joined.strip()
+        if not text or not words:
+            continue
+        lines.append((start, text))
+        spans.append(words)
+    return (lines, spans) if lines else None
+
+
+def fetch_netease(artist, title, duration_s):
+    """(lines, real_word_spans) from NetEase, or None. The right song is
+    picked by closest duration, the way Verci normalises versions."""
+    if not duration_s:
+        return None
+    first_artist = artist.split(",")[0].strip()
+    try:
+        data = _netease("/api/search/get",
+                        {"s": f"{title} {first_artist}", "type": 1,
+                         "limit": 8})
+        songs = (data.get("result") or {}).get("songs") or []
+    except Exception:
+        return None
+    best, best_gap = None, 1e9
+    for song in songs:
+        gap = abs((song.get("duration") or 0) / 1000.0 - duration_s)
+        if gap < best_gap:
+            best, best_gap = song, gap
+    if best is None or best_gap > 4.0:
+        return None
+    try:
+        data = _netease("/api/song/lyric/v1",
+                        {"id": best["id"], "tv": 1, "lv": 1, "kv": 1,
+                         "yv": 1})
+    except Exception:
+        return None
+    yrc = (data.get("yrc") or {}).get("lyric") or ""
+    return parse_yrc(yrc) if yrc else None
+
+
 def fetch_lyrics(artist, title, duration_s):
+    """Returns (lines, real_word_spans_or_None). NetEase YRC first - it
+    carries true per-word timings; LRCLIB is the line-timed fallback."""
+    netease = fetch_netease(artist, title, duration_s)
+    if netease:
+        return netease
     first_artist = artist.split(",")[0].strip()
     get_hit = None
     try:
@@ -335,7 +426,7 @@ def fetch_lyrics(artist, title, duration_s):
         if hit and hit.get("syncedLyrics"):
             get_hit = hit
             if _arabic_ratio(hit["syncedLyrics"]) > 0.3:
-                return parse_lrc(hit["syncedLyrics"])
+                return (parse_lrc(hit["syncedLyrics"]), None)
     except Exception:
         pass
     try:
@@ -357,8 +448,8 @@ def fetch_lyrics(artist, title, duration_s):
             if gap < best_gap:
                 best, best_gap = item, gap
         if best is not None and best_gap <= max_gap:
-            return parse_lrc(best["syncedLyrics"])
-    return parse_lrc(get_hit["syncedLyrics"]) if get_hit else None
+            return (parse_lrc(best["syncedLyrics"]), None)
+    return (parse_lrc(get_hit["syncedLyrics"]), None) if get_hit else None
 
 
 
@@ -505,6 +596,59 @@ def ensure_fonts(on_done=None):
     threading.Thread(target=worker, daemon=True).start()
 
 
+
+
+def _download_icon_font():
+    """Fetch NotoEmoji.ttf (outline emoji) beside the app. Validated with
+    an emoji ink test - _font_ok would reject it for lacking Latin."""
+    path = os.path.join(HERE, "NotoEmoji.ttf")
+    try:
+        if os.path.exists(path) and os.path.getsize(path) > 20000:
+            return
+    except Exception:
+        pass
+    try:
+        req = urllib.request.Request(
+            "https://fonts.googleapis.com/css2?family="
+            "Noto+Emoji:wght@700&display=swap",
+            headers={"User-Agent": OLD_UA})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            css = resp.read().decode("utf-8", "replace")
+        import re as _re
+        urls = _re.findall(r"url\((https://[^)]+)\)", css)
+        for url in urls:
+            req = urllib.request.Request(url,
+                                         headers={"User-Agent": OLD_UA})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = resp.read()
+            if len(data) < 20000 or data[:4] not in (
+                    b"\x00\x01\x00\x00", b"true", b"OTTO"):
+                continue
+            if HAVE_PIL:
+                tmp = path + ".tmp"
+                with open(tmp, "wb") as fh:
+                    fh.write(data)
+                try:
+                    probe = ImageFont.truetype(tmp, 60)
+                    mask = probe.getmask("\U0001F525")
+                    if mask.getbbox() is None or sum(mask) == 0:
+                        os.remove(tmp)
+                        continue
+                except Exception:
+                    try:
+                        os.remove(tmp)
+                    except Exception:
+                        pass
+                    continue
+                os.replace(tmp, path)
+            else:
+                with open(path, "wb") as fh:
+                    fh.write(data)
+            return
+    except Exception:
+        pass
+
+
 # -------------------------------------------------------------------- app ---
 FONT_PACK = [
     ("Rounded", "Nunito-ExtraBold.ttf"),
@@ -519,7 +663,7 @@ SYSTEM_FONTS = [r"C:\Windows\Fonts\segoeuib.ttf",
 
 
 class LyrAh:
-    """LyrAh v16.
+    """LyrAh v17.
 
     Styles (S): Constellation - Aurora - Living Canvas - Ambient Glow -
     Inkfall - Fisheye - Editorial - Codestyle - iMessage - Urdu Cinema -
@@ -557,13 +701,96 @@ class LyrAh:
                       "my", "we", "so", "if", "as", "be", "do"}
     STYLES = ("constellation", "aurora", "canvas", "glow", "inkfall",
               "fisheye", "editorial", "codestyle", "imessage", "urdu",
-              "stack")
+              "stack", "ship", "branches", "web", "visual",
+              "fisheyevisual", "codestylevisual")
     STYLE_NAMES = {"constellation": "Constellation", "aurora": "Aurora",
                    "canvas": "Living Canvas", "glow": "Ambient Glow",
                    "inkfall": "Inkfall", "fisheye": "Fisheye",
                    "editorial": "Editorial", "codestyle": "Codestyle",
                    "imessage": "Native Design", "urdu": "Urdu Cinema",
-                   "stack": "Stack"}
+                   "stack": "Stack", "ship": "Ship", "branches": "Branches",
+                   "web": "Web", "visual": "Visual",
+                   "fisheyevisual": "Fisheye Visual",
+                   "codestylevisual": "Codestyle Visual"}
+
+    # Verci's "Visual" styles put an icon on every word that has one.
+    # This is LyrAh's own word-to-icon map (emoji drawn in outline via
+    # the Noto Emoji font, tinted to the word's state).
+    ICONS = {
+        "baby": "\U0001F476", "girl": "\U0001F467", "boy": "\U0001F466",
+        "man": "\U0001F468", "woman": "\U0001F469", "love": "\u2764",
+        "heart": "\u2764", "fire": "\U0001F525", "flame": "\U0001F525",
+        "star": "\u2B50", "stars": "\u2B50", "moon": "\U0001F319",
+        "sun": "\u2600", "night": "\U0001F319", "rain": "\U0001F327",
+        "tears": "\U0001F4A7", "cry": "\U0001F622", "eyes": "\U0001F440",
+        "eye": "\U0001F441", "angel": "\U0001F47C", "devil": "\U0001F608",
+        "ghost": "\U0001F47B", "king": "\U0001F934", "queen": "\U0001F478",
+        "crown": "\U0001F451", "money": "\U0001F4B0", "cash": "\U0001F4B5",
+        "gold": "\U0001F3C6", "diamond": "\U0001F48E", "rose": "\U0001F339",
+        "flower": "\U0001F338", "kiss": "\U0001F48B", "lips": "\U0001F444",
+        "dance": "\U0001F483", "sing": "\U0001F3A4", "music": "\U0001F3B5",
+        "song": "\U0001F3B5", "guitar": "\U0001F3B8", "piano": "\U0001F3B9",
+        "phone": "\U0001F4F1", "call": "\U0001F4DE", "car": "\U0001F697",
+        "drive": "\U0001F697", "road": "\U0001F6E3", "city": "\U0001F306",
+        "home": "\U0001F3E0", "house": "\U0001F3E0", "door": "\U0001F6AA",
+        "key": "\U0001F511", "lock": "\U0001F512", "light": "\U0001F4A1",
+        "dark": "\U0001F311", "dream": "\U0001F4AD", "dreams": "\U0001F4AD",
+        "heaven": "\u2601", "hell": "\U0001F525", "god": "\U0001F64F",
+        "pray": "\U0001F64F", "war": "\u2694", "blood": "\U0001FA78",
+        "bone": "\U0001F9B4", "sky": "\u2601", "sea": "\U0001F30A",
+        "ocean": "\U0001F30A", "wave": "\U0001F30A", "wind": "\U0001F4A8",
+        "storm": "\u26C8", "snow": "\u2744", "time": "\U0001F550",
+        "clock": "\U0001F550", "forever": "\u267E", "old": "\U0001F474",
+        "dead": "\U0001F480", "die": "\U0001F480", "life": "\U0001F331",
+        "world": "\U0001F30D", "earth": "\U0001F30D", "soul": "\U0001F47B",
+        "mind": "\U0001F9E0", "brain": "\U0001F9E0", "smile": "\U0001F642",
+        "happy": "\U0001F642", "sad": "\U0001F622", "pain": "\U0001F494",
+        "broken": "\U0001F494", "wine": "\U0001F377", "drink": "\U0001F943",
+        "smoke": "\U0001F6AC", "high": "\U0001F680", "rocket": "\U0001F680",
+        "run": "\U0001F3C3", "fly": "\U0001F54A", "fall": "\U0001F342",
+        "burn": "\U0001F525", "cold": "\u2744", "hot": "\U0001F525",
+        "blue": "\U0001F535", "red": "\U0001F534", "green": "\U0001F7E2",
+        "black": "\u26AB", "white": "\u26AA",
+    }
+
+    def _icon_for(self, word):
+        core = word.lower().strip(".,!?;:'\"()[]*_\u2026")
+        if core in self.ICONS:
+            return self.ICONS[core]
+        if core.endswith("s") and core[:-1] in self.ICONS:
+            return self.ICONS[core[:-1]]
+        if core.endswith("ing") and core[:-3] in self.ICONS:
+            return self.ICONS[core[:-3]]
+        return None
+
+    def _icon_font(self, size):
+        """Noto Emoji (outline) font, downloaded beside the app on first
+        run by _ensure_icon_font. None when unavailable - Visual styles
+        then simply draw no icons."""
+        if not hasattr(self, "_icon_fonts"):
+            self._icon_fonts = {}
+        size = max(10, int(size))
+        if size not in self._icon_fonts:
+            font = None
+            path = os.path.join(HERE, "NotoEmoji.ttf")
+            try:
+                if os.path.exists(path) and os.path.getsize(path) > 20000:
+                    font = ImageFont.truetype(path, size)
+            except Exception:
+                font = None
+            self._icon_fonts[size] = font
+        return self._icon_fonts[size]
+
+    def _draw_icon(self, od, cx, cy, glyph, size, fill):
+        font = self._icon_font(size)
+        if font is None or glyph is None:
+            return
+        try:
+            tw = font.getlength(glyph)
+            od.text((cx - tw / 2, cy - size * 0.52), glyph, font=font,
+                    fill=fill)
+        except Exception:
+            pass
 
     def __init__(self, root, player, cfg):
         self.root = root
@@ -601,6 +828,8 @@ class LyrAh:
         self.text_scale = float(cfg.get("text_scale", 1.0))
         self.keep_awake = bool(cfg.get("keep_awake", True))
         self._apply_keep_awake()
+        threading.Thread(target=_download_icon_font,
+                         daemon=True).start()
 
         self.fonts = []
         for label, fname in FONT_PACK:
@@ -624,6 +853,26 @@ class LyrAh:
         self.match_cover = cfg.get("match_cover", True)
         self.accent = self.ROSE_RGB
         self.accent_pink = self.ROSE_PINK
+        # Ambient Rim (inspired by Lumn): a separate borderless overlay
+        # window drawing a glowing ring in the cover colours. Settings
+        # live in cfg["rim"] and in the right-click menu.
+        self.rim = dict(self.cfg.get("rim") or {})
+        for _k, _v in (("on", False), ("gradient", "2"), ("anim", "sync"),
+                       ("thickness", "standard"), ("glow", "standard")):
+            self.rim.setdefault(_k, _v)
+        self._rim_win = None
+        self._rim_label = None
+        self._rim_frames = []
+        self._rim_key = None
+        self._rim_level = -1
+        self._rim_pulse = 0.0
+        self._rim_line = None
+        self._rim_visible = False
+        self._rim_last_play = 0.0
+        self._rim_pal_seen = None
+        self._rim_pal_since = 0.0
+        if self.rim.get("on"):
+            self.root.after(800, self._rim_apply)
         self.glow_rgb = (120, 34, 6)
         self._pal_from = None
         self._pal_to = None
@@ -641,6 +890,7 @@ class LyrAh:
         self.offset = 0.0
         self._drawn_key = None
         self._span_cache = {}
+        self._real_spans = None
         self._layout_cache = {}
         self._bar_anim = None
         self._glow_base = None
@@ -949,6 +1199,40 @@ class LyrAh:
         colour_menu.add_command(label="Reset Colours",
                                 command=self._reset_colours)
         menu.add_cascade(label="Colour", menu=colour_menu)
+        rim_menu = tk.Menu(menu, tearoff=0)
+        rim_on = tk.BooleanVar(value=bool(self.rim.get("on")))
+        rim_menu.add_checkbutton(label="Enabled", variable=rim_on,
+                                 command=self._rim_toggle)
+        rim_menu.add_separator()
+        grad_var = tk.StringVar(value=self.rim.get("gradient", "2"))
+        rim_menu.add_radiobutton(
+            label="Gradient: Two Colours", variable=grad_var, value="2",
+            command=lambda: self._rim_set("gradient", "2"))
+        rim_menu.add_radiobutton(
+            label="Gradient: One Colour", variable=grad_var, value="1",
+            command=lambda: self._rim_set("gradient", "1"))
+        anim_var = tk.StringVar(value=self.rim.get("anim", "sync"))
+        rim_menu.add_radiobutton(
+            label="Animation: Music Sync", variable=anim_var, value="sync",
+            command=lambda: self._rim_set("anim", "sync"))
+        rim_menu.add_radiobutton(
+            label="Animation: Still", variable=anim_var, value="still",
+            command=lambda: self._rim_set("anim", "still"))
+        rim_menu.add_separator()
+        th_var = tk.StringVar(value=self.rim.get("thickness", "standard"))
+        for lab, val in (("Thickness: Slim", "slim"),
+                         ("Thickness: Standard", "standard"),
+                         ("Thickness: Wide", "wide")):
+            rim_menu.add_radiobutton(
+                label=lab, variable=th_var, value=val,
+                command=lambda v=val: self._rim_set("thickness", v))
+        gl_var = tk.StringVar(value=self.rim.get("glow", "standard"))
+        for lab, val in (("Glow: Low", "low"), ("Glow: Standard", "standard"),
+                         ("Glow: High", "high")):
+            rim_menu.add_radiobutton(
+                label=lab, variable=gl_var, value=val,
+                command=lambda v=val: self._rim_set("glow", v))
+        menu.add_cascade(label="Ambient Rim", menu=rim_menu)
         censor_var = tk.BooleanVar(value=bool(self.cfg.get("censor", True)))
         menu.add_checkbutton(label="Profanity Censor", variable=censor_var,
                              command=self.toggle_censor)
@@ -1005,6 +1289,11 @@ class LyrAh:
     def _word_spans(self, idx, duration_s):
         if idx in self._span_cache:
             return self._span_cache[idx]
+        real = getattr(self, "_real_spans", None)
+        if real and idx < len(real) and real[idx]:
+            spans = [(ws, we) for ws, we, _w in real[idx]]
+            self._span_cache[idx] = spans
+            return spans
         words = self.lines[idx][1].split()
         start = self.lines[idx][0]
         end = (self.lines[idx + 1][0] if idx + 1 < len(self.lines)
@@ -1159,8 +1448,11 @@ class LyrAh:
                             break
                         except Exception:
                             pass
-            self._pil_fonts[key] = (font if font is not None
-                                    else ImageFont.load_default())
+            if font is not None:
+                self._pil_fonts[key] = font
+                return font
+            return ImageFont.load_default()  # uncached: fonts may arrive
+        return self._pil_fonts[key]
         return self._pil_fonts[key]
 
     def _glow_base_pil(self, w, h):
@@ -1351,6 +1643,10 @@ class LyrAh:
     def _render(self):
         self._tick_palette()
         snap = self.player.snapshot()
+        try:
+            self._rim_update(snap)
+        except Exception:
+            pass
         w = max(self.canvas.winfo_width(), 2)
         h = max(self.canvas.winfo_height(), 2)
         cx = w // 2
@@ -1399,7 +1695,7 @@ class LyrAh:
 
         pos = snap["progress_ms"] / 1000.0 + self.offset
 
-        if self.style == "fisheye":
+        if self.style in ("fisheye", "fisheyevisual"):
             self._render_fisheye(pos, snap["playing"], w, h)
             return
 
@@ -1446,8 +1742,16 @@ class LyrAh:
             self._render_inkfall(idx, pos, duration_s, w, h)
         elif self.style == "urdu":
             self._render_urdu(idx, pos, duration_s, w, h)
-        elif self.style == "codestyle":
+        elif self.style in ("codestyle", "codestylevisual"):
             self._render_codestyle(idx, pos, duration_s, w, h)
+        elif self.style == "ship":
+            self._render_ship(idx, pos, duration_s, w, h)
+        elif self.style == "branches":
+            self._render_branches(idx, pos, duration_s, w, h)
+        elif self.style == "web":
+            self._render_web(idx, pos, duration_s, w, h)
+        elif self.style == "visual":
+            self._render_visual(idx, pos, duration_s, w, h)
         elif self.style == "imessage":
             self._render_imessage(idx, pos, duration_s, w, h)
         else:
@@ -1797,6 +2101,12 @@ class LyrAh:
                 y = h / 2 + d * h * 0.17
                 od.text(((w - tw) / 2, y - size * 0.55), text, font=font,
                         fill=(242, 244, 248, alpha))
+                if self.style == "fisheyevisual":
+                    glyph = self._icon_for(text)
+                    if glyph:
+                        self._draw_icon(od, w / 2, y - size * 1.02,
+                                        glyph, int(size * 0.85),
+                                        (255, 213, 94, alpha))
         self._draw_title_card(frame, od, w, h)
         self._draw_toast(od, w, h)
         self._blit(frame.convert("RGB"))
@@ -1860,12 +2170,24 @@ class LyrAh:
                         if self._is_note_word(wd) else font
                     od.text((x, y), wd, font=wfont, fill=fill)
                     x += wfont.getlength(wd) + font.getlength(" ")
+                    if self.style == "codestylevisual":
+                        glyph = self._icon_for(wd)
+                        if glyph:
+                            self._draw_icon(
+                                od, x - font.getlength(" ")
+                                + char_w * 0.42, y + size * 0.52,
+                                glyph, int(size * 0.95),
+                                (255, 213, 94, 255))
+                            x += char_w * 1.1
                 ws, we = spans_li[done_w]
                 frac = min(max((pos - ws) / max(we - ws, 0.05), 0.0), 1.0)
                 typed = int(len(words[done_w]) * frac)
                 bx = margin + 5 * char_w
                 for wd in words[:done_w]:
                     bx += font.getlength(wd) + font.getlength(" ")
+                    if self.style == "codestylevisual" \
+                            and self._icon_for(wd):
+                        bx += char_w * 1.1
                 bx += font.getlength(words[done_w][:typed])
                 if math.sin(pos * 2 * math.pi * 1.6) > -0.2:
                     od.rectangle([bx + 3, y + 2, bx + 3 + char_w * 0.62,
@@ -2411,6 +2733,422 @@ class LyrAh:
                 od.text(((w - tw) / 2, yy), disp, font=small, anchor="lm",
                         fill=(200, 206, 218, 110), **kw)
 
+    # ------------------------------------------------------------ ship ---
+    def _render_ship(self, idx, pos, duration_s, w, h):
+        """Verci's Ship: lines lie on a wall that drifts and tilts in 3D;
+        words land one by one, the current word in a solid white tile."""
+        if abs(pos - self._last_frame_pos) < 0.012 and self._drawn_key \
+                and self._drawn_key[0] == "ship" \
+                and self._drawn_key[2] == idx:
+            return
+        self._last_frame_pos = pos
+        self._drawn_key = ("ship", self.track_id, idx, round(pos * 30),
+                           w, h, self.font_label)
+        import math
+
+        frame = self._glow_base_pil(w, h).convert("RGBA")
+        od = ImageDraw.Draw(frame)
+        drift = -((pos * 11) % 46) + math.sin(pos * 0.33) * 9
+        for li, yfrac, scale, base_alpha in (
+                (idx - 1, 0.26, 0.60, 85), (idx, 0.50, 1.0, 255),
+                (idx + 1, 0.74, 0.60, 85)):
+            if li < 0 or li >= len(self.lines):
+                continue
+            size = max(14, int(h * 0.047 * scale))
+            font = self._pil_font(size)
+            words = self.lines[li][1].split()
+            if not words:
+                continue
+            cur_w = (self._current_word(li, pos, duration_s)
+                     if li == idx else -1)
+            space = font.getlength(" ")
+            total = (sum(font.getlength(wd) for wd in words)
+                     + space * (len(words) - 1))
+            x = (w - total) / 2 + drift * scale
+            ybase = h * yfrac
+            for wi, wd in enumerate(words):
+                twd = font.getlength(wd)
+                y = ybase + (x + twd / 2 - w / 2) * 0.055
+                if li < idx:
+                    alpha = base_alpha
+                elif li > idx:
+                    alpha = int(base_alpha * 0.55)
+                elif wi < cur_w:
+                    alpha = 235
+                elif wi == cur_w:
+                    alpha = 255
+                else:
+                    alpha = 70
+                if li == idx and wi == cur_w:
+                    pad = size * 0.16
+                    od.rounded_rectangle(
+                        [x - pad, y - size * 0.14, x + twd + pad,
+                         y + size * 1.26], radius=size * 0.18,
+                        fill=(245, 247, 250, 255))
+                    od.text((x, y), wd, font=font, fill=(10, 12, 16, 255))
+                else:
+                    od.text((x, y), wd, font=font,
+                            fill=(240, 243, 248, alpha))
+                x += twd + space
+        self._draw_toast(od, w, h)
+        self._blit(frame.convert("RGB"))
+
+    # -------------------------------------------------------- branches ---
+    def _render_branches(self, idx, pos, duration_s, w, h):
+        """Verci's Branches: one line draws itself as a curving branch;
+        every word lights a node on it."""
+        if abs(pos - self._last_frame_pos) < 0.012 and self._drawn_key \
+                and self._drawn_key[0] == "branch" \
+                and self._drawn_key[2] == idx:
+            return
+        self._last_frame_pos = pos
+        self._drawn_key = ("branch", self.track_id, idx, round(pos * 30),
+                           w, h, self.font_label)
+        frame = self._glow_base_pil(w, h).convert("RGBA")
+        od = ImageDraw.Draw(frame)
+        words = self.lines[idx][1].split()
+        spans = self._word_spans(idx, duration_s)
+        cur = self._current_word(idx, pos, duration_s)
+        line_start = self.lines[idx][0]
+        line_end = spans[-1][1] if spans else line_start + 1.0
+        span_range = max(line_end - line_start, 0.05)
+        wob = ((idx * 37) % 50 - 25) / 100.0
+        p0 = (w * 0.05, h * (0.60 + wob * 0.3))
+        pc = (w * 0.50, h * (0.16 + wob))
+        p1 = (w * 0.95, h * (0.52 - wob * 0.3))
+
+        def curve(t):
+            return ((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * pc[0]
+                    + t * t * p1[0],
+                    (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * pc[1]
+                    + t * t * p1[1])
+
+        od.line([curve(i / 60.0) for i in range(61)],
+                fill=self.accent + (52,), width=3)
+        t_cur = min(max((spans[cur][0] - line_start) / span_range, 0.0),
+                    1.0) if spans else 0.0
+        sung = [curve(i / 60.0) for i in range(int(t_cur * 60) + 1)]
+        if len(sung) > 1:
+            od.line(sung, fill=self.accent + (215,), width=4)
+        for wi, wd in enumerate(words):
+            t = (min(max((spans[wi][0] - line_start) / span_range, 0.0),
+                     1.0) if spans
+                 else wi / max(len(words) - 1, 1))
+            x, y = curve(t)
+            if wi == cur:
+                od.ellipse([x - 15, y - 15, x + 15, y + 15],
+                           fill=self.accent + (60,))
+                od.ellipse([x - 7, y - 7, x + 7, y + 7],
+                           fill=self.accent + (255,))
+                size, fill = int(h * 0.040), (245, 247, 250, 255)
+            elif wi < cur:
+                od.ellipse([x - 5, y - 5, x + 5, y + 5],
+                           fill=(240, 243, 248, 230))
+                size, fill = int(h * 0.029), (240, 243, 248, 225)
+            else:
+                od.ellipse([x - 4, y - 4, x + 4, y + 4],
+                           fill=(200, 206, 216, 110))
+                size, fill = int(h * 0.029), (196, 202, 212, 120)
+            font = self._pil_font(size)
+            tw = font.getlength(wd)
+            ty = y - size * 1.55 if wi % 2 == 0 else y + size * 0.55
+            od.text((x - tw / 2, ty), wd, font=font, fill=fill)
+        self._draw_toast(od, w, h)
+        self._blit(frame.convert("RGB"))
+
+    # ------------------------------------------------------------- web ---
+    def _render_web(self, idx, pos, duration_s, w, h):
+        """Verci's Web: the line is spun into a spider's web, a strand
+        per word, the web drawing itself as the line is sung."""
+        if abs(pos - self._last_frame_pos) < 0.012 and self._drawn_key \
+                and self._drawn_key[0] == "web" \
+                and self._drawn_key[2] == idx:
+            return
+        self._last_frame_pos = pos
+        self._drawn_key = ("web", self.track_id, idx, round(pos * 30),
+                           w, h, self.font_label)
+        import math
+
+        frame = self._glow_base_pil(w, h).convert("RGBA")
+        od = ImageDraw.Draw(frame)
+        words = self.lines[idx][1].split()
+        spans = self._word_spans(idx, duration_s)
+        cur = self._current_word(idx, pos, duration_s)
+        line_start = self.lines[idx][0]
+        line_end = spans[-1][1] if spans else line_start + 1.0
+        progress = min(max((pos - line_start)
+                           / max(line_end - line_start, 0.05), 0.0), 1.0)
+        cx, cy = w / 2, h / 2
+        radius = min(w, h) * 0.37
+        spokes = 8
+        base_alpha = int(46 + 90 * progress)
+
+        def pol(a, r):
+            return (cx + r * math.cos(a), cy + r * math.sin(a))
+
+        for ring_r in (radius * 0.36, radius * 0.64, radius * 0.92):
+            ring = []
+            for s_i in range(spokes):
+                a0 = s_i * 2 * math.pi / spokes - math.pi / 2
+                a1 = (s_i + 1) * 2 * math.pi / spokes - math.pi / 2
+                ring.append(pol(a0, ring_r))
+                ring.append(pol((a0 + a1) / 2, ring_r * 0.93))
+            od.line(ring + [ring[0]], fill=self.accent + (base_alpha,),
+                    width=2)
+        for s_i in range(spokes):
+            a = s_i * 2 * math.pi / spokes - math.pi / 2
+            od.line([pol(a, radius * 0.08), pol(a, radius * 0.97)],
+                    fill=self.accent + (base_alpha,), width=2)
+        for wi, wd in enumerate(words):
+            frac_i = wi / max(len(words), 1)
+            a = (wi % spokes) * 2 * math.pi / spokes - math.pi / 2
+            x, y = pol(a, radius * (0.16 + 0.78 * frac_i))
+            if wi == cur:
+                od.ellipse([x - 13, y - 13, x + 13, y + 13],
+                           fill=self.accent + (70,))
+                od.ellipse([x - 6, y - 6, x + 6, y + 6],
+                           fill=self.accent + (255,))
+                size, fill = int(h * 0.036), (245, 247, 250, 255)
+            elif wi < cur:
+                od.ellipse([x - 4, y - 4, x + 4, y + 4],
+                           fill=(240, 243, 248, 225))
+                size, fill = int(h * 0.027), (240, 243, 248, 225)
+            else:
+                size, fill = int(h * 0.027), (196, 202, 212, 115)
+            font = self._pil_font(size)
+            tw = font.getlength(wd)
+            od.text((x - tw / 2, y - size * 1.7), wd, font=font, fill=fill)
+        self._draw_toast(od, w, h)
+        self._blit(frame.convert("RGB"))
+
+    # ---------------------------------------------------------- visual ---
+    def _render_visual(self, idx, pos, duration_s, w, h):
+        """Verci's Visual: the current line centred, an icon above every
+        word that has one; previous and next lines plain above/below."""
+        if abs(pos - self._last_frame_pos) < 0.012 and self._drawn_key \
+                and self._drawn_key[0] == "visual" \
+                and self._drawn_key[2] == idx:
+            return
+        self._last_frame_pos = pos
+        self._drawn_key = ("visual", self.track_id, idx, round(pos * 30),
+                           w, h, self.font_label)
+        frame = self._glow_base_pil(w, h).convert("RGBA")
+        od = ImageDraw.Draw(frame)
+        small = self._pil_font(int(h * 0.030))
+        for li, yy in ((idx - 1, h * 0.13), (idx + 1, h * 0.84)):
+            if 0 <= li < len(self.lines):
+                text = self.lines[li][1]
+                tw = small.getlength(text)
+                od.text(((w - tw) / 2, yy), text, font=small,
+                        fill=(205, 210, 220, 95))
+        words = self.lines[idx][1].split()
+        cur = self._current_word(idx, pos, duration_s)
+        size = int(h * 0.052)
+        font = self._pil_font(size)
+        space = font.getlength(" ")
+        widths = [font.getlength(wd) for wd in words]
+        rows_idx = [list(range(len(words)))]
+        if (sum(widths) + space * (len(words) - 1) > w * 0.88
+                and len(words) > 1):
+            total_w = sum(widths) + space * (len(words) - 1)
+            best_k, best_diff, run = 1, 1e18, 0
+            for k in range(1, len(words)):
+                run += widths[k - 1] + space
+                if abs(total_w - 2 * run) < best_diff:
+                    best_diff, best_k = abs(total_w - 2 * run), k
+            rows_idx = [list(range(best_k)),
+                        list(range(best_k, len(words)))]
+        row_h = size * 2.05
+        y0 = h / 2 - row_h * len(rows_idx) / 2
+        for r, row in enumerate(rows_idx):
+            total = sum(widths[i] for i in row) + space * (len(row) - 1)
+            x = (w - total) / 2
+            y = y0 + r * row_h + size * 0.95
+            for wi in row:
+                wd = words[wi]
+                if wi < cur:
+                    fill = (240, 243, 248, 235)
+                    icon_fill = (255, 213, 94, 235)
+                elif wi == cur:
+                    fill = (245, 247, 250, 255)
+                    icon_fill = (255, 213, 94, 255)
+                else:
+                    fill = (198, 204, 214, 130)
+                    icon_fill = (170, 176, 188, 130)
+                od.text((x, y), wd, font=font, fill=fill)
+                glyph = self._icon_for(wd)
+                if glyph:
+                    self._draw_icon(od, x + widths[wi] / 2,
+                                    y - size * 0.52, glyph,
+                                    int(size * 0.92), icon_fill)
+                x += widths[wi] + space
+        self._draw_toast(od, w, h)
+        self._blit(frame.convert("RGB"))
+
+    # ------------------------------------------------------ ambient rim --
+    # A Lumn-style glowing ring around the screen edge, in the current
+    # cover's colours. It lives in its own borderless topmost window;
+    # the centre is keyed transparent on Windows (-transparentcolor)
+    # and clicks pass through (WS_EX_TRANSPARENT). Lumn reads the real
+    # system audio for its beat sync; LyrAh cannot, so Music Sync here
+    # pulses on line changes instead - same feel, honest mechanism.
+    def _rim_save(self):
+        self.cfg["rim"] = self.rim
+        try:
+            save_config(self.cfg)
+        except Exception:
+            pass
+
+    def _rim_toggle(self):
+        self.rim["on"] = not self.rim.get("on")
+        self._rim_save()
+        self._rim_apply()
+
+    def _rim_set(self, key, value):
+        self.rim[key] = value
+        self._rim_key = None  # force a frame rebuild
+        self._rim_save()
+
+    def _rim_apply(self):
+        if not self.rim.get("on"):
+            if self._rim_win is not None:
+                try:
+                    self._rim_win.destroy()
+                except Exception:
+                    pass
+                self._rim_win = None
+                self._rim_label = None
+                self._rim_visible = False
+            return
+        if self._rim_win is not None:
+            return
+        win = tk.Toplevel(self.root)
+        win.overrideredirect(True)
+        try:
+            win.attributes("-topmost", True)
+        except Exception:
+            pass
+        w = win.winfo_screenwidth()
+        h = win.winfo_screenheight()
+        win.geometry(f"{w}x{h}+0+0")
+        try:
+            win.attributes("-transparentcolor", "black")
+        except Exception:
+            pass  # not supported on this platform; ring still draws
+        lbl = tk.Label(win, bg="black", borderwidth=0, highlightthickness=0)
+        lbl.place(x=0, y=0, relwidth=1, relheight=1)
+        self._rim_win = win
+        self._rim_label = lbl
+        self._rim_key = None
+        self._rim_visible = True
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                win.update_idletasks()
+                hwnd = ctypes.windll.user32.GetParent(win.winfo_id()) \
+                    or win.winfo_id()
+                ex = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
+                ctypes.windll.user32.SetWindowLongW(
+                    hwnd, -20, ex | 0x80000 | 0x20 | 0x80 | 0x8000000)
+            except Exception:
+                pass
+
+    def _rim_build_frames(self, w, h):
+        thick = {"slim": 3, "standard": 6, "wide": 11}.get(
+            self.rim.get("thickness", "standard"), 6)
+        glow_r, glow_a = {"low": (10, 90), "standard": (22, 130),
+                          "high": (42, 190)}.get(
+                              self.rim.get("glow", "standard"), (22, 130))
+        a = self.accent
+        b = self.accent_pink if self.rim.get("gradient", "2") == "2" else a
+        # horizontal two-colour gradient, masked into a rounded ring
+        grad = Image.new("RGB", (max(w, 2), 1))
+        gd = ImageDraw.Draw(grad)
+        for x in range(max(w, 2)):
+            t = x / max(w - 1, 1)
+            gd.point((x, 0), fill=tuple(
+                int(a[i] + (b[i] - a[i]) * t) for i in range(3)))
+        grad = grad.resize((w, h))
+        ring_mask = Image.new("L", (w, h), 0)
+        md = ImageDraw.Draw(ring_mask)
+        r = int(min(w, h) * 0.02)
+        md.rounded_rectangle([1, 1, w - 2, h - 2], radius=r,
+                             outline=255, width=thick)
+        ring = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ring.paste(grad, (0, 0), ring_mask)
+        glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        glow.paste(grad, (0, 0), ring_mask)
+        glow = glow.filter(ImageFilter.GaussianBlur(radius=glow_r))
+        ga = glow.getchannel("A").point(lambda v: v * glow_a // 255)
+        glow.putalpha(ga)
+        frames = []
+        for i in range(8):
+            scale = (i + 1) / 8.0
+            frame = Image.new("RGBA", (w, h), (0, 0, 0, 255))
+            g2 = glow.copy()
+            g2.putalpha(g2.getchannel("A").point(
+                lambda v: int(v * scale)))
+            r2 = ring.copy()
+            r2.putalpha(r2.getchannel("A").point(
+                lambda v: int(v * (0.35 + 0.65 * scale))))
+            frame.alpha_composite(g2)
+            frame.alpha_composite(r2)
+            frames.append(ImageTk.PhotoImage(frame))
+        self._rim_frames = frames
+        self._rim_key = (w, h, a, b, self.rim.get("thickness"),
+                         self.rim.get("glow"),
+                         self.rim.get("gradient"))
+        self._rim_level = -1
+
+    def _rim_update(self, snap):
+        if not self.rim.get("on"):
+            return
+        if self._rim_win is None:
+            self._rim_apply()
+            if self._rim_win is None:
+                return
+        now = time.time()
+        if snap.get("playing"):
+            self._rim_last_play = now
+            if not self._rim_visible:
+                self._rim_win.deiconify()
+                self._rim_visible = True
+        elif self._rim_visible and now - self._rim_last_play > 4:
+            self._rim_win.withdraw()
+            self._rim_visible = False
+        if not self._rim_visible:
+            return
+        pal = (self.accent, self.accent_pink)
+        if pal != self._rim_pal_seen:
+            self._rim_pal_seen = pal
+            self._rim_pal_since = now
+        w = self._rim_win.winfo_screenwidth()
+        h = self._rim_win.winfo_screenheight()
+        want = (w, h, self.accent,
+                self.accent_pink if self.rim.get("gradient", "2") == "2"
+                else self.accent,
+                self.rim.get("thickness"), self.rim.get("glow"),
+                self.rim.get("gradient"))
+        if want != self._rim_key and now - self._rim_pal_since > 0.5:
+            self._rim_build_frames(w, h)
+        if not self._rim_frames:
+            return
+        idx = -1
+        if getattr(self, "times", None):
+            pos = (snap.get("progress_ms") or 0) / 1000.0
+            idx = bisect.bisect_right(self.times, pos) - 1
+        if idx != self._rim_line:
+            self._rim_line = idx
+            self._rim_pulse = 1.0
+        self._rim_pulse *= 0.94
+        if self.rim.get("anim", "sync") == "still":
+            bright = 0.8
+        else:
+            bright = 0.45 + 0.55 * self._rim_pulse
+        level = max(0, min(7, round(bright * 7)))
+        if level != self._rim_level:
+            self._rim_level = level
+            self._rim_label.configure(image=self._rim_frames[level])
     # -------------------------------------------------------- track flow
     def _on_new_track(self, snap):
         self.track_id = snap["track_id"]
@@ -2423,6 +3161,7 @@ class LyrAh:
         self.stream_starts = []
         self.chorus_texts = set()
         self._span_cache = {}
+        self._real_spans = None
         self._layout_cache = {}
         self._bar_anim = None
         self._frame_item = None
@@ -2452,10 +3191,17 @@ class LyrAh:
             def apply():
                 if self.track_id != track_id:
                     return
-                self.lines = result if result else []
+                got_lines, got_spans = result if result else ([], None)
+                self.lines = got_lines
+                self._real_spans = got_spans
                 if self.cfg.get("censor", True):
                     self.lines = [(t, censor_text(x))
                                   for t, x in self.lines]
+                    if self._real_spans:
+                        self._real_spans = [
+                            [(ws, we, censor_text(wd))
+                             for ws, we, wd in line_spans]
+                            for line_spans in self._real_spans]
                 self.times = [t for t, _ in self.lines]
                 counts = {}
                 for _t, text in self.lines:
@@ -2477,6 +3223,14 @@ class LyrAh:
                 self.word_stream = []
                 self.stream_starts = []
                 for li in range(len(self.lines)):
+                    if self._real_spans and li < len(self._real_spans) \
+                            and self._real_spans[li]:
+                        for ws, we, wd in self._real_spans[li]:
+                            if wd.strip():
+                                self.word_stream.append((ws, we,
+                                                         wd.strip()))
+                                self.stream_starts.append(ws)
+                        continue
                     words = self.lines[li][1].split()
                     spans = self._word_spans(li, duration_s)
                     for wi, wd in enumerate(words):
