@@ -6,6 +6,20 @@ LyrAh turns your screen (or your TV) into a word-by-word animated lyrics display
 
 ![styles](https://img.shields.io/badge/styles-11-purple) ![price](https://img.shields.io/badge/price-free%20forever-brightgreen) ![platform](https://img.shields.io/badge/platform-Windows-blue)
 
+## Screenshots
+
+**iMessage** — lyrics as a chat thread, typing in word by word:
+
+![iMessage style](https://ahmrah.tech/lyrah/screenshot-imessage.png)
+
+**Aurora** — the current word lights up over a breathing gradient:
+
+![Aurora style](https://ahmrah.tech/lyrah/screenshot-aurora.jpg)
+
+**Codestyle** — lyrics in a code editor, typed live:
+
+![Codestyle](https://ahmrah.tech/lyrah/screenshot-codestyle.png)
+
 ## What it does
 
 - **11 visual styles** — Constellation (words appear one by one, joined by light), Aurora, Living Canvas, Ambient Glow (the whole screen breathes with the song), Inkfall, Fisheye, Editorial, Code, iMessage (lyrics as a chat thread — dark and blue bubbles that type in word by word), Urdu Cinema, Stack. Press `S` to cycle.
@@ -14,6 +28,7 @@ LyrAh turns your screen (or your TV) into a word-by-word animated lyrics display
 - **Urdu script support** — Nastaliq rendering for Urdu songs, with automatic script detection.
 - **Profanity censor** — masks explicit words with asterisks, on by default. Press `X` to toggle.
 - **Multi-monitor fullscreen** — press `M` to move it to your TV, `F` for fullscreen.
+- **Right-click menu** — style, keep-screen-awake, font, text size, display and colours, all in one menu. No keyboard needed.
 - **Private by design** — Spotify login uses PKCE (no client secret). Your token is stored only on your own machine, in `lyrah_spotify.json` next to the script.
 
 ## Setup (5 minutes, one time)
@@ -45,6 +60,7 @@ You need Python 3.10+ and a free Spotify developer app (this is how LyrAh reads 
 | `R` | Reload lyrics |
 | `X` | Profanity censor on/off |
 | `←` / `→` | Nudge lyric timing ±0.25s (remembered per song) |
+| Right-click | Full options menu |
 | `Esc` | Exit |
 
 ## Honest limits

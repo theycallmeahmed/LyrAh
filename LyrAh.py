@@ -16,6 +16,8 @@ Free forever. If a paid app does this for $12.99, this is the free one.
 Run:  python LyrAh.py
 Keys: S style · T font · C cover colours · M monitor · F fullscreen
       R reload lyrics · X censor on/off · Left/Right nudge timing · Esc exit
+      Right-click opens the full options menu (style, font, text size,
+      display, colours, keep-screen-awake, updates, license, quit).
 """
 
 import base64
@@ -486,13 +488,15 @@ SYSTEM_FONTS = [r"C:\Windows\Fonts\segoeuib.ttf",
 
 
 class LyrAh:
-    """LyrAh v13.
+    """LyrAh v14.
 
     Styles (S): Constellation - Aurora - Living Canvas - Ambient Glow -
     Inkfall - Fisheye - Editorial - Codestyle - iMessage - Urdu Cinema -
     Stack. iMessage is a chat-thread look on pure black: lyric lines land
     as bubbles, dark on the left and blue on the right, the current line
-    typing in word by word as its bubble grows.
+    typing in word by word as its bubble grows. Right-click opens the
+    full options menu — style, keep-awake, font, text size, display and
+    colours — the same options Verci keeps in its Mac menu bar.
     Ambient Glow is the room-lighting mode: a palette wash that breathes
     and pulses as words land. X toggles the censor (explicit words show
     as *****). Fonts (T) beside the app; any missing or *invalid* font
@@ -520,6 +524,12 @@ class LyrAh:
     STYLES = ("constellation", "aurora", "canvas", "glow", "inkfall",
               "fisheye", "editorial", "codestyle", "imessage", "urdu",
               "stack")
+    STYLE_NAMES = {"constellation": "Constellation", "aurora": "Aurora",
+                   "canvas": "Living Canvas", "glow": "Ambient Glow",
+                   "inkfall": "Inkfall", "fisheye": "Fisheye",
+                   "editorial": "Editorial", "codestyle": "Codestyle",
+                   "imessage": "iMessage", "urdu": "Urdu Cinema",
+                   "stack": "Stack"}
 
     def __init__(self, root, player, cfg):
         self.root = root
@@ -551,6 +561,12 @@ class LyrAh:
         root.bind("<x>", lambda _e: self.toggle_censor())
         root.bind("<X>", lambda _e: self.toggle_censor())
         root.bind("<Configure>", lambda _e: self._invalidate())
+        root.bind("<Button-3>", self._show_menu)
+        self.canvas.bind("<Button-3>", self._show_menu)
+
+        self.text_scale = float(cfg.get("text_scale", 1.0))
+        self.keep_awake = bool(cfg.get("keep_awake", True))
+        self._apply_keep_awake()
 
         self.fonts = []
         for label, fname in FONT_PACK:
@@ -633,15 +649,28 @@ class LyrAh:
 
     def cycle_style(self):
         i = self.STYLES.index(self.style)
-        self.style = self.STYLES[(i + 1) % len(self.STYLES)]
-        if not HAVE_PIL and self.style != "stack":
-            self.style = "stack"
+        self._set_style(self.STYLES[(i + 1) % len(self.STYLES)])
+
+    def _set_style(self, name):
+        if not HAVE_PIL and name != "stack":
+            name = "stack"
+        self.style = name
         self._bar_anim = None
         self._frame_item = None
         self.canvas.delete("all")
         self._save_profile()
-        self._show_toast("Style: " + {"imessage": "iMessage"}.get(
-            self.style, self.style.capitalize()))
+        self._show_toast("Style: " + self.STYLE_NAMES.get(
+            name, name.capitalize()))
+        self._invalidate()
+
+    def _set_font(self, label):
+        if label not in [lab for lab, _ in self.fonts]:
+            return
+        self.font_label = label
+        self.cfg["font"] = label
+        save_config(self.cfg)
+        self._save_profile()
+        self._show_toast(f"Font: {label}")
         self._invalidate()
 
     def cycle_font(self):
@@ -722,6 +751,188 @@ class LyrAh:
                          + ("on - explicit words show as *****"
                             if self.cfg["censor"] else "off"))
         self.reload_lyrics()
+
+    # ------------------------------------------------------------- menu ---
+    def _apply_keep_awake(self):
+        try:
+            import ctypes
+            flags = 0x80000000  # ES_CONTINUOUS
+            if self.keep_awake:
+                flags |= 0x00000001 | 0x00000002  # SYSTEM + DISPLAY
+            ctypes.windll.kernel32.SetThreadExecutionState(flags)
+        except Exception:
+            pass
+
+    def toggle_keep_awake(self):
+        self.keep_awake = not self.keep_awake
+        self.cfg["keep_awake"] = self.keep_awake
+        save_config(self.cfg)
+        self._apply_keep_awake()
+        self._show_toast("Keep screen awake: "
+                         + ("on" if self.keep_awake else "off"))
+
+    def _set_text_scale(self, value):
+        self.text_scale = float(value)
+        self.cfg["text_scale"] = self.text_scale
+        save_config(self.cfg)
+        self._pil_fonts.clear()
+        self._show_toast(f"Text size: {int(self.text_scale * 100)}%")
+        self._invalidate()
+
+    def _list_monitors(self):
+        try:
+            import ctypes
+
+            class RECT(ctypes.Structure):
+                _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                            ("right", ctypes.c_long),
+                            ("bottom", ctypes.c_long)]
+
+            monitors = []
+            proc = ctypes.WINFUNCTYPE(
+                ctypes.c_bool, ctypes.c_ulong, ctypes.c_ulong,
+                ctypes.POINTER(RECT), ctypes.c_double)
+
+            def cb(_hmon, _hdc, lprc, _data):
+                r = lprc.contents
+                monitors.append((r.left, r.top, r.right - r.left,
+                                 r.bottom - r.top))
+                return True
+
+            ctypes.windll.user32.EnumDisplayMonitors(0, None, proc(cb), 0)
+            return monitors
+        except Exception:
+            return []
+
+    def _move_to_monitor(self, monitors, i):
+        try:
+            nx, ny, nw, nh = monitors[i]
+            self.root.attributes("-fullscreen", False)
+            self.root.geometry(f"{nw}x{nh}+{nx}+{ny}")
+            self.root.after(
+                200, lambda: self.root.attributes("-fullscreen", True))
+            self._invalidate()
+        except Exception:
+            pass
+
+    def _pick_lyric_colour(self):
+        try:
+            from tkinter import colorchooser
+            rgb, _hex = colorchooser.askcolor(title="Lyric text colour")
+        except Exception:
+            return
+        if not rgb:
+            return
+        self.match_cover = False
+        self.cfg["match_cover"] = False
+        save_config(self.cfg)
+        self._set_palette(tuple(int(c) for c in rgb))
+        self._show_toast("Lyric colour set - cover sync off")
+        self._invalidate()
+
+    def _reset_colours(self):
+        self.match_cover = True
+        self.cfg["match_cover"] = True
+        save_config(self.cfg)
+        if self.track_id:
+            snap = self.player.snapshot()
+            self._load_art(snap)
+        else:
+            self._set_palette(None)
+        self._show_toast("Colours reset - cover sync on")
+        self._invalidate()
+
+    def _open_updates(self):
+        import webbrowser
+        webbrowser.open("https://github.com/theycallmeahmed/LyrAh")
+
+    def _show_license(self):
+        from tkinter import messagebox
+        messagebox.showinfo(
+            "LyrAh License",
+            "LyrAh by AHMRAH\nFree forever. MIT License.\n"
+            "https://github.com/theycallmeahmed/LyrAh")
+
+    def _show_menu(self, event):
+        menu = tk.Menu(self.root, tearoff=0)
+        style_var = tk.StringVar(value=self.style)
+        style_menu = tk.Menu(menu, tearoff=0)
+        for name in self.STYLES:
+            style_menu.add_radiobutton(
+                label=self.STYLE_NAMES.get(name, name.capitalize()),
+                variable=style_var, value=name,
+                command=lambda n=name: self._set_style(n))
+        menu.add_cascade(label="Style", menu=style_menu)
+        awake_var = tk.BooleanVar(value=self.keep_awake)
+        menu.add_checkbutton(label="Keep Screen Awake", variable=awake_var,
+                             command=self.toggle_keep_awake)
+        menu.add_separator()
+        font_var = tk.StringVar(value=self.font_label)
+        font_menu = tk.Menu(menu, tearoff=0)
+        if self.fonts:
+            for label, _path in self.fonts:
+                font_menu.add_radiobutton(
+                    label=label, variable=font_var, value=label,
+                    command=lambda lab=label: self._set_font(lab))
+        else:
+            font_menu.add_command(label="(fonts loading...)",
+                                  state="disabled")
+        menu.add_cascade(label="Font", menu=font_menu)
+        size_var = tk.DoubleVar(value=self.text_scale)
+        size_menu = tk.Menu(menu, tearoff=0)
+        for pct in (0.8, 0.9, 1.0, 1.1, 1.25):
+            size_menu.add_radiobutton(
+                label=f"{int(pct * 100)}%", variable=size_var, value=pct,
+                command=lambda p=pct: self._set_text_scale(p))
+        size_menu.add_separator()
+        size_menu.add_command(label="Reset",
+                              command=lambda: self._set_text_scale(1.0))
+        menu.add_cascade(label="Text Size", menu=size_menu)
+        menu.add_separator()
+        monitors = self._list_monitors()
+        if len(monitors) > 1:
+            disp_menu = tk.Menu(menu, tearoff=0)
+            cur_x = self.root.winfo_x()
+            cur = next((i for i, m in enumerate(monitors)
+                        if abs(m[0] - cur_x) < 60), 0)
+            disp_var = tk.IntVar(value=cur)
+            for i, m in enumerate(monitors):
+                disp_menu.add_radiobutton(
+                    label=f"Display {i + 1} ({m[2]}x{m[3]})",
+                    variable=disp_var, value=i,
+                    command=lambda i=i: self._move_to_monitor(monitors, i))
+            menu.add_cascade(label="Display", menu=disp_menu)
+        else:
+            menu.add_command(label="Move to Next Display",
+                             command=self.move_to_next_monitor)
+        colour_menu = tk.Menu(menu, tearoff=0)
+        cover_var = tk.BooleanVar(value=self.match_cover)
+        colour_menu.add_checkbutton(
+            label="Auto Sync (cover colours)", variable=cover_var,
+            command=self.toggle_cover_colors)
+        colour_menu.add_command(label="Lyric Text...",
+                                command=self._pick_lyric_colour)
+        colour_menu.add_command(label="Reset Colours",
+                                command=self._reset_colours)
+        menu.add_cascade(label="Colour", menu=colour_menu)
+        censor_var = tk.BooleanVar(value=bool(self.cfg.get("censor", True)))
+        menu.add_checkbutton(label="Profanity Censor", variable=censor_var,
+                             command=self.toggle_censor)
+        fs_var = tk.BooleanVar(
+            value=bool(self.root.attributes("-fullscreen")))
+        menu.add_checkbutton(label="Fullscreen", variable=fs_var,
+                             command=self.toggle_fullscreen)
+        menu.add_command(label="Reload Lyrics", command=self.reload_lyrics)
+        menu.add_separator()
+        menu.add_command(label="Check for Updates...",
+                         command=self._open_updates)
+        menu.add_command(label="License...", command=self._show_license)
+        menu.add_separator()
+        menu.add_command(label="Quit LyrAh", command=self.root.destroy)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
 
     def _invalidate(self):
         self._drawn_key = None
@@ -893,13 +1104,15 @@ class LyrAh:
         return self.fonts[0][1] if self.fonts else None
 
     def _pil_font(self, size, label=None):
-        key = (label or self.font_label, size)
+        scale = getattr(self, "text_scale", 1.0)
+        key = (label or self.font_label, size, round(scale, 2))
         if key not in self._pil_fonts:
             font = None
+            px = max(8, int(size * scale))
             path = self._font_path(label)
             if path:
                 try:
-                    font = ImageFont.truetype(path, size)
+                    font = ImageFont.truetype(path, px)
                 except Exception:
                     font = None
             if font is None:
@@ -908,7 +1121,7 @@ class LyrAh:
                 for sys_path in SYSTEM_FONTS:
                     if os.path.exists(sys_path):
                         try:
-                            font = ImageFont.truetype(sys_path, size)
+                            font = ImageFont.truetype(sys_path, px)
                             break
                         except Exception:
                             pass
