@@ -1,0 +1,122 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="LyrAh.App"
+             Name="LyrAh"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <FontFamily x:Key="LyrAhText">Segoe UI Variable Text, Segoe UI, Inter, Noto Sans, DejaVu Sans</FontFamily>
+    <FontFamily x:Key="LyrAhDisplay">Segoe UI Variable Display, Segoe UI, Inter, Noto Sans, DejaVu Sans</FontFamily>
+    <SolidColorBrush x:Key="LyrAhGlass" Color="#16FFFFFF" />
+    <SolidColorBrush x:Key="LyrAhGlassStroke" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="LyrAhHairline" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="LyrAhSecondary" Color="#A6FFFFFF" />
+    <SolidColorBrush x:Key="LyrAhTertiary" Color="#70FFFFFF" />
+    <LinearGradientBrush x:Key="LyrAhAccentGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Offset="0" Color="#7A6CF0" />
+      <GradientStop Offset="1" Color="#C9B8F0" />
+    </LinearGradientBrush>
+    <CornerRadius x:Key="ControlCornerRadius">12</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">16</CornerRadius>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#7A6CF0" AltHigh="#0E0D14" RegionColor="#0E0D14"
+                               BaseHigh="#FFFFFFFF" ChromeMediumLow="#1A1824" ChromeLow="#14121C" />
+        <ColorPaletteResources x:Key="Light" Accent="#6C4DFF" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+
+    <Style Selector="Window">
+      <Setter Property="FontFamily" Value="{StaticResource LyrAhText}" />
+    </Style>
+
+    <!-- glass card -->
+    <Style Selector="Border.glass">
+      <Setter Property="Background" Value="{StaticResource LyrAhGlass}" />
+      <Setter Property="BorderBrush" Value="{StaticResource LyrAhGlassStroke}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="BoxShadow" Value="0 12 32 0 #50000000" />
+    </Style>
+    <Style Selector="Border.separator">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Background" Value="{StaticResource LyrAhHairline}" />
+    </Style>
+
+    <!-- text roles -->
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontFamily" Value="{StaticResource LyrAhDisplay}" />
+      <Setter Property="FontSize" Value="24" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="0.8" />
+      <Setter Property="Foreground" Value="{StaticResource LyrAhTertiary}" />
+      <Setter Property="Margin" Value="14,14,0,6" />
+    </Style>
+    <Style Selector="TextBlock.secondary">
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="Foreground" Value="{StaticResource LyrAhSecondary}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- buttons -->
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="12" />
+    </Style>
+    <Style Selector="Button.pill">
+      <Setter Property="CornerRadius" Value="20" />
+      <Setter Property="Padding" Value="18,8" />
+      <Setter Property="Background" Value="#22FFFFFF" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.pill:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#33FFFFFF" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.accent">
+      <Setter Property="CornerRadius" Value="22" />
+      <Setter Property="Padding" Value="22,10" />
+      <Setter Property="Background" Value="{StaticResource LyrAhAccentGradient}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.accent:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource LyrAhAccentGradient}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Opacity" Value="0.88" />
+    </Style>
+    <Style Selector="Button.accent:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.97)" />
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+
+    <!-- inputs -->
+    <Style Selector="ComboBox">
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Background" Value="#14FFFFFF" />
+      <Setter Property="BorderBrush" Value="#22FFFFFF" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="CornerRadius" Value="12" />
+    </Style>
+    <Style Selector="Slider">
+      <Setter Property="Foreground" Value="#7A6CF0" />
+    </Style>
+  </Application.Styles>
+</Application>

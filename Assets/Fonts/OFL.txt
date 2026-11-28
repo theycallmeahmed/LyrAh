@@ -1,0 +1,4 @@
+The bundled Noto fonts (Noto Sans, Noto Sans Arabic, Noto Naskh Arabic,
+Noto Sans Symbols, Noto Color Emoji) are copyright Google and licensed
+under the SIL Open Font License, Version 1.1.
+See https://scripts.sil.org/OFL and https://fonts.google.com/noto
