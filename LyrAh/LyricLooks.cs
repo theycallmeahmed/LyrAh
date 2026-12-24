@@ -16,7 +16,6 @@ internal static partial class LyricLooks
         ("particles", "Dust", "The line gathers from dust."),
         ("reveal", "Reveal", "Each word is uncovered in turn."),
         ("flythrough", "Fly Through", "Words come toward you."),
-        ("globe", "Globe", "A line wrapped on a sphere."),
         ("slot", "Flip Words", "Each word flips into place."),
         ("typwall", "Wall of Lyrics", "A wall of upcoming lines."),
         ("metro", "Station Sign", "Condensed type on a sign."),
@@ -508,21 +507,6 @@ internal static partial class LyricLooks
 
         switch (style)
         {
-            case "globe":
-            {
-                float r = Math.Min(w, h) * 0.32f;
-                using (var orb = new SKPaint { IsAntialias = true })
-                {
-                    orb.Shader = SKShader.CreateRadialGradient(new SKPoint(cx - r * 0.25f, cy - r * 0.3f), r * 1.1f,
-                        new[] { Glass.Tone(player.Accent, 40, 28), new SKColor(8, 8, 14) }, SKShaderTileMode.Clamp);
-                    canvas.DrawCircle(cx, cy, r, orb);
-                }
-                using (var ring = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1, Color = new SKColor(255, 255, 255, 40) })
-                    canvas.DrawCircle(cx, cy, r, ring);
-                float s = Math.Clamp(h * 0.05f, 22f, 56f);
-                Gfx.KaraokeLine(canvas, spans, player.Position, cx, cy, Looks.Display, s, SKColors.White, new SKColor(255, 255, 255, 100), false, r * 1.6f);
-                break;
-            }
             case "collage":
             {
                 var rng = new Random(idx * 17);
