@@ -11,25 +11,11 @@ namespace LyrAh;
 internal static class Glass
 {
     // ---------- typography ----------
-    private static SKTypeface Pick(SKFontStyle style, params string[] families)
-    {
-        foreach (string f in families)
-        {
-            SKTypeface t = SKTypeface.FromFamilyName(f, style);
-            if (t != null && string.Equals(t.FamilyName, f, StringComparison.OrdinalIgnoreCase))
-                return t;
-        }
-        return SKTypeface.FromFamilyName(null, style) ?? SKTypeface.Default;
-    }
-
-    private static readonly string[] DisplayFamilies = { "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", "Inter", "Noto Sans", "DejaVu Sans" };
-    private static readonly string[] TextFamilies = { "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Inter", "Noto Sans", "DejaVu Sans" };
-
-    public static readonly SKTypeface ClockThin = Pick(new SKFontStyle(SKFontStyleWeight.Light, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright), DisplayFamilies);
-    public static readonly SKTypeface ClockBold = Pick(new SKFontStyle(SKFontStyleWeight.SemiBold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright), DisplayFamilies);
-    public static readonly SKTypeface Semibold = Pick(new SKFontStyle(SKFontStyleWeight.SemiBold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright), TextFamilies);
-    public static readonly SKTypeface Text = Pick(SKFontStyle.Normal, TextFamilies);
-    public static readonly SKTypeface Heavy = Pick(SKFontStyle.Bold, DisplayFamilies);
+    // Bundled Inter, so the clock, widgets and lyrics are one family on every version of Windows.
+    public static readonly SKTypeface ClockBold = Looks.Display;
+    public static readonly SKTypeface Semibold = Looks.Display;
+    public static readonly SKTypeface Text = Looks.Body;
+    public static readonly SKTypeface Heavy = Looks.Heavy;
 
     // ---------- colour helpers ----------
     public static SKColor Mix(SKColor a, SKColor b, float t)
@@ -223,7 +209,7 @@ internal static class Glass
         using (var sheen = new SKPaint { IsAntialias = true })
         {
             sheen.Shader = SKShader.CreateLinearGradient(new SKPoint(r.Left, r.Top), new SKPoint(r.Left, r.Top + Math.Min(r.Height, 60)),
-                new[] { new SKColor(255, 255, 255, A(26)), SKColors.Transparent }, SKShaderTileMode.Clamp);
+                new[] { new SKColor(255, 255, 255, A(26)), new SKColor(255, 255, 255, 0) }, SKShaderTileMode.Clamp);
             canvas.DrawRect(r, sheen);
         }
         canvas.Restore();

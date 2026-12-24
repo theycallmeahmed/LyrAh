@@ -23,7 +23,19 @@ public static class Lyrics
 
 	private static readonly Regex LrcTag = new Regex("\\[(\\d+):(\\d+(?:\\.\\d+)?)\\]", RegexOptions.Compiled);
 
+	/// <summary>True when the last lookup never reached a lyrics server, as opposed to finding nothing.</summary>
+	public static bool Unreachable { get; private set; }
+
+	private static int _answered, _failed;
+
 	public static async Task<LyricsResult?> FetchAsync(string artist, string title, double durationSec)
+	{
+		_answered = _failed = 0;
+		try { return await FetchCoreAsync(artist, title, durationSec); }
+		finally { Unreachable = _answered == 0 && _failed > 0; }
+	}
+
+	private static async Task<LyricsResult?> FetchCoreAsync(string artist, string title, double durationSec)
 	{
 		LyricsResult? found = null;
 		foreach (string queryTitle in LyricText.TitleQueries(title))
@@ -56,14 +68,16 @@ public static class Lyrics
 			req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
 			req.Headers.TryAddWithoutValidation("Referer", "https://music.163.com");
 			using HttpResponseMessage resp = await Http.SendAsync(req);
+			_answered++;
 			if (!resp.IsSuccessStatusCode)
 			{
 				return null;
 			}
 			return JsonNode.Parse(await resp.Content.ReadAsStringAsync()) as JsonObject;
 		}
-		catch
+		catch (Exception ex)
 		{
+			if (ex is HttpRequestException or TaskCanceledException) _failed++;
 			return null;
 		}
 	}
@@ -273,6 +287,7 @@ public static class Lyrics
 			using HttpRequestMessage req = new HttpRequestMessage(HttpMethod.Get, "https://lrclib.net/api/" + path + "?" + text);
 			req.Headers.TryAddWithoutValidation("User-Agent", "LyrAh/3.0");
 			using HttpResponseMessage resp = await Http.SendAsync(req);
+			_answered++;
 			if (!resp.IsSuccessStatusCode)
 			{
 				return null;
@@ -378,13 +393,15 @@ public static class Lyrics
 			using HttpRequestMessage req = new HttpRequestMessage(HttpMethod.Get, "https://lrclib.net/api/search?" + query);
 			req.Headers.TryAddWithoutValidation("User-Agent", "LyrAh/3.0");
 			using HttpResponseMessage resp = await Http.SendAsync(req);
+			_answered++;
 			if (!resp.IsSuccessStatusCode)
 				return;
 			foreach (JsonObject item in (JsonNode.Parse(await resp.Content.ReadAsStringAsync()) as JsonArray)?.OfType<JsonObject>() ?? Array.Empty<JsonObject>())
 				hits.Add(item);
 		}
-		catch
+		catch (Exception ex)
 		{
+			if (ex is HttpRequestException or TaskCanceledException) _failed++;
 		}
 	}
 

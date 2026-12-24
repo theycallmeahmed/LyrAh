@@ -95,7 +95,7 @@ public sealed class StageWindow : Window
 
 	public string CurrentStyle => _style;
 
-	public string CurrentFont => _cfg.FontFamily ?? "Segoe UI";
+	public string CurrentFont => _cfg.FontFamily ?? "Inter";
 
 	public string CurrentScene => _scene;
 
@@ -272,16 +272,11 @@ public sealed class StageWindow : Window
 		if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
 			return;
 		var pos = e.GetPosition(_view);
-		// The foreground pass that draws the widget is scaled about the view centre by
-		// TextScale x ContentScale (LyricsView.DrawSkia), but the hit rects are recorded
-		// in unscaled design coordinates. At any DIP size other than exactly 1920x1080
-		// (or TextScale != 1) the raw pointer point therefore misses the drawn buttons —
-		// the 1.4.2 bug. Map the point back into design coordinates before hit-testing.
+		// Hit rects are recorded in design units; map the pointer into the same space.
 		float vw = (float)_view.Bounds.Width, vh = (float)_view.Bounds.Height;
-		float scale = Layout.StageTextScale(_cfg.TextScale, vw, vh);
-		var (dx, dy) = Layout.ViewToDesign((float)pos.X, (float)pos.Y, vw, vh, scale);
+		var (dx, dy) = Layout.ViewToDesign((float)pos.X, (float)pos.Y, vw, vh);
 		string? hit = NativeStyles.HitTest(dx, dy);
-		DebugLog.Write($"pointer: raw=({pos.X:0},{pos.Y:0}) view={vw:0}x{vh:0} scale={scale:0.000} design=({dx:0},{dy:0}) hitsLive={NativeStyles.HitsLive} hit={hit ?? "none"}");
+		DebugLog.Write($"pointer: raw=({pos.X:0},{pos.Y:0}) view={vw:0}x{vh:0} design=({dx:0},{dy:0}) hitsLive={NativeStyles.HitsLive} hit={hit ?? "none"}");
 		if (hit == null)
 			return;
 		e.Handled = true;
@@ -366,7 +361,7 @@ public sealed class StageWindow : Window
 			break;
 		case Key.T:
 		{
-			int num2 = Array.IndexOf<string>(Gfx.FontFamilies, _cfg.FontFamily ?? "Segoe UI");
+			int num2 = Array.IndexOf<string>(Gfx.FontFamilies, _cfg.FontFamily ?? "Inter");
 			SetFont(Gfx.FontFamilies[(num2 + 1) % Gfx.FontFamilies.Length]);
 			break;
 		}

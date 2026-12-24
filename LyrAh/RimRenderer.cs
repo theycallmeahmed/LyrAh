@@ -16,7 +16,7 @@ public static class RimRenderer
     private static SKImage? _mask;
     private static (int W, int H, int Glow) _maskKey;
 
-    public static void Draw(SKCanvas canvas, Player player, Config cfg, BeatEngine beat, RimState state, float w, float h)
+    public static void Draw(SKCanvas canvas, Player player, Config cfg, BeatEngine beat, RimState state, float w, float h, float strength = 1f)
     {
         if (w < 10f || h < 10f) return;
         bool playing = player.Snapshot?.Playing ?? false;
@@ -39,7 +39,7 @@ public static class RimRenderer
             : 0.24;
         state.Level += (target - state.Level) * Motion.Ease(0.09);
         if (state.Level <= 0.02) return;
-        float level = (float)Math.Clamp(state.Level, 0.0, 1.1);
+        float level = (float)Math.Clamp(state.Level, 0.0, 1.1) * strength;
 
         SKColor[] e = player.EdgeColors;
         float m = Math.Min(w, h);

@@ -57,6 +57,9 @@ public sealed class Player : IDisposable
 
 	public bool LyricsLoading { get; private set; }
 
+	/// <summary>The lyrics servers could not be reached for this track. Retried until they can.</summary>
+	public bool LyricsOffline { get; private set; }
+
 	public SKBitmap? Cover { get; private set; }
 
 	public SKColor Accent { get; private set; } = new SKColor(64, 156, byte.MaxValue);
@@ -121,6 +124,27 @@ public sealed class Player : IDisposable
 		_cfg = cfg;
 		_offsets = cfg.LoadOffsets();
 		_ = RunAsync(_cts.Token);
+	}
+
+	/// <summary>A self-playing sample track, so the gallery can show styles before any music has played.</summary>
+	private Player(Config cfg, bool sample)
+	{
+		_cfg = cfg;
+		_offsets = new Dictionary<string, double>();
+		Lines = Demo.Lines();
+		Tick();
+		ApplySample();
+		SetCover(Demo.Cover());
+	}
+
+	internal static Player Sample(Config cfg) => new Player(cfg, true);
+
+	private void ApplySample()
+	{
+		Snapshot = new TrackSnapshot(Demo.TrackId, Demo.Title, "Sample song", Demo.Duration, 7.5, true, null);
+		_trackId = Demo.TrackId;
+		_playing = true;
+		CommitAnchor(Snapshot, _clock.Elapsed.TotalSeconds);
 	}
 
 	private static SKColor LerpColor(SKColor a, SKColor b, double t)
@@ -288,6 +312,7 @@ public sealed class Player : IDisposable
 	private async Task LoadTrackAssetsAsync(TrackSnapshot snap)
 	{
 		LyricsLoading = true;
+		LyricsOffline = false;
 		if (Demo.Enabled && snap.TrackId == Demo.TrackId)
 		{
 			Lines = Demo.Lines();
@@ -304,6 +329,20 @@ public sealed class Player : IDisposable
 			await coverTask;
 			if (!(Snapshot?.TrackId != snap.TrackId) && (object)lyrics != null)
 			{
+				lock (FrameGate) Lines = lyrics.Lines;
+				RealTiming = lyrics.RealTiming;
+			}
+			while (lyrics is null && Lyrics.Unreachable && Snapshot?.TrackId == snap.TrackId && !_cts.IsCancellationRequested)
+			{
+				LyricsLoading = false;
+				LyricsOffline = true;
+				await Task.Delay(TimeSpan.FromSeconds(15.0), _cts.Token);
+				if (Snapshot?.TrackId != snap.TrackId) return;
+				lyrics = await Lyrics.FetchAsync(snap.Artist, snap.Title, snap.DurationSec);
+				if (Snapshot?.TrackId != snap.TrackId) return;
+				if (Lyrics.Unreachable) continue;
+				LyricsOffline = false;
+				if (lyrics is null) break;
 				lock (FrameGate) Lines = lyrics.Lines;
 				RealTiming = lyrics.RealTiming;
 			}
@@ -586,6 +625,7 @@ public sealed class Player : IDisposable
 
 		// Playhead: one stable value per frame. Small corrections from the media session are eased in
 		// over a few frames; real seeks (and pauses) land at once.
+		if (Snapshot?.Artist == "Sample song" && LivePosition() > 46.0) ApplySample();
 		double live = LivePosition();
 		double next = _shown + (_playing ? dt * (_anchorRate > 0.0 ? _anchorRate : 1.0) : 0.0);
 		double err = live - next;

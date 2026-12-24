@@ -31,6 +31,13 @@ internal static class Scenes
 		return array;
 	}
 
+	/// <summary>The user's chosen background, for styles that do not bring their own.</summary>
+	public static void Backdrop(string scene, SKCanvas canvas, Player player, float w, float h, double time)
+	{
+		if (scene == "cover" || Array.FindIndex(All, s => s.Id == scene) < 0) Glass.Wallpaper(canvas, player, w, h, time, 0.5f);
+		else Draw(scene, canvas, player, w, h, time);
+	}
+
 	public static void Draw(string scene, SKCanvas canvas, Player player, float w, float h, double time)
 	{
 		switch (scene)

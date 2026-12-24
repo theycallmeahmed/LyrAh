@@ -42,7 +42,7 @@ internal static class Gfx
 		}
 	}
 
-	public static readonly string[] FontFamilies = new string[8] { "Segoe UI", "Arial", "Georgia", "Trebuchet MS", "Verdana", "Tahoma", "Times New Roman", "Consolas" };
+	public static readonly string[] FontFamilies = new string[9] { "Inter", "Segoe UI", "Arial", "Georgia", "Trebuchet MS", "Verdana", "Tahoma", "Times New Roman", "Consolas" };
 
 	// FromFamilyName never returns null: a missing family silently becomes the system default,
 	// so "Cascadia Code" could draw code in a proportional face. Both are bundled instead.
@@ -54,20 +54,21 @@ internal static class Gfx
 		?? SKTypeface.FromFamilyName("Noto Color Emoji")
 		?? SKTypeface.Default;
 
-	public static SKTypeface Bold { get; private set; } = Glass.Heavy;
+	/// <summary>Lyric faces: the user's font when one is chosen, otherwise the bundled Inter.</summary>
+	public static SKTypeface Bold { get; private set; } = Looks.Display;
 
-	public static SKTypeface Regular { get; private set; } = Glass.Text;
+	public static SKTypeface Regular { get; private set; } = Looks.Body;
 
 	public static void SetFont(string? family)
 	{
-		if (string.IsNullOrWhiteSpace(family) || family == "Segoe UI")
-		{
-			Bold = Glass.Heavy;
-			Regular = Glass.Text;
-			return;
-		}
-		Bold = SKTypeface.FromFamilyName(family, SKFontStyle.Bold) ?? Glass.Heavy;
-		Regular = SKTypeface.FromFamilyName(family, SKFontStyle.Normal) ?? Glass.Text;
+		Bold = Looks.Display;
+		Regular = Looks.Body;
+		if (string.IsNullOrWhiteSpace(family) || family == "Inter") return;
+		SKTypeface? bold = SKTypeface.FromFamilyName(family, SKFontStyle.Bold);
+		// an uninstalled family comes back as the system default: keep Inter instead
+		if (bold == null || !string.Equals(bold.FamilyName, family, StringComparison.OrdinalIgnoreCase)) return;
+		Bold = bold;
+		Regular = SKTypeface.FromFamilyName(family, SKFontStyle.Normal) ?? Looks.Body;
 	}
 
 	public static float Measure(string text, SKTypeface face, float size) => Glyphs.Measure(text, face, size);

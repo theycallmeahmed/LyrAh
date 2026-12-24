@@ -173,6 +173,9 @@ internal static class Glyphs
     // glyphs used to happen from scratch several times per word per frame (with a new HarfBuzz
     // shaper for every Arabic word), which was most of the render loop's garbage.
     private const float Unit = 100f;
+    /// <summary>One frame at a time: the stage, the gallery preview and thumbnails share style state.</summary>
+    public static readonly object DrawGate = new();
+
     private static readonly object TextGate = new();
     private static readonly Dictionary<(string, IntPtr), List<Run>> RunCache = new();
     private static readonly Dictionary<(string, IntPtr), float> WidthCache = new();
