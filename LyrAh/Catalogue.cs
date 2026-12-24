@@ -45,6 +45,7 @@ internal static class Catalogue
     /// <summary>Where someone lands if the style they had saved is no longer in the app.</summary>
     private static readonly Dictionary<string, string> Moved = new()
     {
+        ["spiral"] = "constellation",
         ["tunnel"] = "flythrough",
         ["breath"] = "glow",
         ["chrome"] = "bigwords",

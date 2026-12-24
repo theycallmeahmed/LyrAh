@@ -16,7 +16,6 @@ internal static partial class LyricLooks
         ("particles", "Dust", "The line gathers from dust."),
         ("reveal", "Reveal", "Each word is uncovered in turn."),
         ("flythrough", "Fly Through", "Words come toward you."),
-        ("spiral", "Spiral", "The words wind inward."),
         ("globe", "Globe", "A line wrapped on a sphere."),
         ("slot", "Flip Words", "Each word flips into place."),
         ("typwall", "Wall of Lyrics", "A wall of upcoming lines."),
@@ -509,20 +508,6 @@ internal static partial class LyricLooks
 
         switch (style)
         {
-            case "spiral":
-            {
-                float s = Math.Clamp(h * 0.045f, 18f, 40f);
-                var words = text.Split(' ');
-                for (int i = 0; i < words.Length; i++)
-                {
-                    float ang = (float)(i * 0.7 - time * 0.35);
-                    float rad = 40 + i * Math.Min(w, h) * 0.055f;
-                    float x = cx + rad * (float)Math.Cos(ang);
-                    float y = cy + rad * (float)Math.Sin(ang) * 0.72f;
-                    Glyphs.Draw(canvas, words[i], x, y, Looks.Display, s, SKColors.White.WithAlpha((byte)(80 + 175 * (i == CurrentWord(spans, player.Position) ? 1 : 0.5))));
-                }
-                break;
-            }
             case "globe":
             {
                 float r = Math.Min(w, h) * 0.32f;
