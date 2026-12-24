@@ -38,7 +38,6 @@ internal static class Cinema
         new("eclipse", "Eclipse", "eclipse.jpg", Air.None, "A dark disc over a bright rim."),
         new("desert", "Desert Night", "desert.jpg", Air.Stars, "Dunes and a long horizon."),
         new("borealis", "Northern Lights", "aurora.jpg", Air.None, "A northern sky behind the line."),
-        new("shoal", "School of Fish", "shoal.jpg", Air.None, "A school moving as one."),
         new("wall", "Glowing Wall", "wall.jpg", Air.None, "A wall of colour behind the type."),
     };
 
