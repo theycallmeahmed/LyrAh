@@ -36,6 +36,7 @@ internal static class Catalogue
         new("swiss", "Colour Block", Typography, "One flat colour, one shape, very large type."),
         new("bento", "Tiles", Everyday, "The song as a dashboard of tiles."),
         new("flow", "Flow", Typography, "The whole song scrolling past, out of focus with distance."),
+        new("tuner", "Radio Dial", Everyday, "Words slide along a tuning scale under the needle."),
     };
 
     private static readonly HashSet<string> EverydayLooks = new() { "terminal", "slot", "metro" };
