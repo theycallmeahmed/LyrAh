@@ -128,14 +128,14 @@ Time to draw one frame, software rendering on a 4-core test machine, median ms. 
 | Poster, 1080p | 86 | 53 | 97 KB | 16 KB |
 | Messages, 1080p | 61 | 42 | 40 KB | 10 KB |
 | Record Player, 1080p | 58 | 53 | 122 KB | 6 KB |
-| Lyric Wall, 1080p | 64 | 46 | 184 KB | 5 KB |
+| Wall of Lyrics, 1080p | 64 | 46 | 184 KB | 5 KB |
 | Rain on Glass, 1080p | 38 | 48 | 66 KB | 4 KB |
 | Lock Screen, 4K | 344 | 299 | 186 KB | 27 KB |
 | Star Words, 4K | 344 | 215 | 69 KB | 21 KB |
 
 ### Left for the owner
 
-- `README.md` still describes 22 styles and connecting Spotify. The website says 71 styles.
+- `README.md` and the website both say 71 styles. There are 56 now. Neither was edited.
 - The Spotify sign-in (`Spotify.cs`) is not used by any screen in 1.4.3. Its code and callback address are untouched.
 - `RimWindow` and `RimView` are not used anywhere.
 - No Windows screen was available for this work, so nothing here has been seen running on Windows.
