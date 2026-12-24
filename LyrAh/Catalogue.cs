@@ -33,7 +33,6 @@ internal static class Catalogue
         new("ship", "Sailing Lines", Typography, "Lines sail across at a tilt."),
         new("branches", "Tree Branch", Typography, "Words leaf along a branch."),
         new("visual", "Picture Words", Typography, "Words become pictures as they are sung."),
-        new("codestylevisual", "Code Visual", Typography, "Code editor, but the words light up."),
     };
 
     private static readonly HashSet<string> EverydayLooks = new() { "terminal", "slot", "metro" };
@@ -46,6 +45,7 @@ internal static class Catalogue
     /// <summary>Where someone lands if the style they had saved is no longer in the app.</summary>
     private static readonly Dictionary<string, string> Moved = new()
     {
+        ["codestylevisual"] = "codestyle",
         ["fisheyevisual"] = "fisheye",
         ["web"] = "constellation",
         ["shoal"] = "koi",
