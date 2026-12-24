@@ -56,7 +56,7 @@ internal static class Soft
         canvas.DrawImage(img, new SKRect(r.Left - pad, r.Top + dy - pad, r.Right + pad, r.Bottom + dy + pad), tint);
     }
 
-    private static readonly Dictionary<(string, IntPtr, int), (SKImage Img, float Pad, float Top)> Blurs = new();
+    private static readonly Dictionary<(string, IntPtr, int, int), (SKImage Img, float Pad, float Top)> Blurs = new();
 
     /// <summary>A word out of focus. Rendered once per word and size, then drawn as a picture.</summary>
     public static void BlurText(SKCanvas canvas, string text, float x, float baseline, Block b, float sigma, SKColor color)
@@ -65,10 +65,10 @@ internal static class Soft
         const float k = 0.5f;
         lock (Gate)
         {
-            var key = (text, b.Face.Handle, (int)(b.Size * 4));
+            var key = (text, b.Face.Handle, (int)(b.Size * 4), (int)(sigma * 4));
             if (!Blurs.TryGetValue(key, out var hit))
             {
-                if (Blurs.Count > 120) { foreach (var v in Blurs.Values) v.Img.Dispose(); Blurs.Clear(); }
+                if (Blurs.Count > 240) { foreach (var v in Blurs.Values) v.Img.Dispose(); Blurs.Clear(); }
                 float pad = sigma * 3 + 6, w = Glass.Width(text, b.Face, b.Size, b.Tracking) + pad * 2, top = -b.Ascent * 1.25f + pad, h = top + b.Descent * 1.6f + pad;
                 using var surf = SKSurface.Create(new SKImageInfo(Math.Max(2, (int)(w * k)), Math.Max(2, (int)(h * k)), SKColorType.Rgba8888, SKAlphaType.Premul));
                 if (surf == null) return;

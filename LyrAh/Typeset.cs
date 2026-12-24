@@ -250,6 +250,8 @@ internal static class Type
         public SKColor Sung = SKColors.White, Unsung = Stage.White(0.38f), Past = Stage.White(0.34f), Next = Stage.White(0.42f);
         /// <summary>Keep the current line's block inside this height.</summary>
         public float MaxH = 0;
+        /// <summary>Blur added for each line of distance from the current one. 0 keeps every line sharp.</summary>
+        public float Depth = 0;
         /// <summary>Rows fade out as they reach these edges. Unused when Bottom is 0.</summary>
         public float Top = 0, Bottom = 0;
         /// <summary>Drawn in each visible row before its text: (index, centre y, focus 0-1, visibility 0-1, block, zoom).</summary>
@@ -317,6 +319,20 @@ internal static class Type
             c.Translate(ax, cy);
             c.Scale(zoom[i]);
             if (focus > 0.01f) Fill(c, b, -b.Width * align, -b.Height / 2f, pos, sung, unsung, r.Lift);
+            else if (r.Depth > 0)
+            {
+                // between two cached blurs, so focus pulls smoothly without re-blurring every frame
+                float far = Math.Abs(d);
+                int near = (int)far;
+                float mix = far - near;
+                for (int k = 0; k < 2; k++)
+                {
+                    float a = k == 0 ? 1f - mix : mix;
+                    if (a < 0.02f) continue;
+                    SKColor ink = Stage.Secondary(rest).Fade(vis * opacity * a);
+                    foreach (var word in b.Words) Soft.BlurText(c, word.Text, -b.Width * align + word.X, -b.Height / 2f + word.Base, b, r.Depth * (near + k), ink);
+                }
+            }
             else Flat(c, b, -b.Width * align, -b.Height / 2f, Stage.Secondary(rest).Fade(vis * opacity));
             c.Restore();
         }
