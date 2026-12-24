@@ -13,7 +13,6 @@ internal static partial class LyricLooks
         ("lens", "Focus", "The current word comes into focus."),
         ("terminal", "Terminal", "The song as a running prompt."),
         ("typoglass", "Frosted Glass", "Frosted type on a dark plate."),
-        ("chrome", "Chrome", "Hard highlights on heavy letters."),
         ("particles", "Dust", "The line gathers from dust."),
         ("reveal", "Reveal", "Each word is uncovered in turn."),
         ("breath", "Breathing", "The line gently scales with the beat."),
@@ -513,12 +512,6 @@ internal static partial class LyricLooks
 
         switch (style)
         {
-            case "chrome":
-            {
-                float s = Math.Clamp(h * 0.08f, 36f, 96f);
-                DrawChrome(canvas, text, cx, cy, s);
-                break;
-            }
             case "breath":
             {
                 float s = Math.Clamp(h * 0.07f, 30f, 84f) * (1f + 0.06f * (float)pulse);
@@ -602,15 +595,6 @@ internal static partial class LyricLooks
                 Gfx.KaraokeLine(canvas, spans, player.Position, cx, cy, Looks.Display, Math.Clamp(h * 0.06f, 28f, 70f), SKColors.White, new SKColor(255, 255, 255, 110), false, w * 0.9f);
                 break;
         }
-    }
-
-    private static void DrawChrome(SKCanvas canvas, string text, float cx, float cy, float size)
-    {
-        float w = Glyphs.Measure(text, Looks.Display, size);
-        float x = cx - w / 2f;
-        Glyphs.Draw(canvas, text, x, cy + 3, Looks.Display, size, new SKColor(0, 0, 0, 80));
-        Glyphs.Draw(canvas, text, x, cy, Looks.Display, size, new SKColor(200, 205, 215));
-        Glyphs.Draw(canvas, text, x, cy - 1, Looks.Display, size, SKColors.White.WithAlpha(180));
     }
 
     private static int CurrentWord(IReadOnlyList<WordSpan> spans, double pos)
