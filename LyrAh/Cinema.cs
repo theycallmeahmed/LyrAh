@@ -29,7 +29,6 @@ internal static class Cinema
         new("inkbloom", "Ink in Water", "inkbloom.jpg", Air.None, "Ink opening in water."),
         new("neonalley", "Neon Alley", "neonalley.jpg", Air.None, "Wet pavement, neon signs."),
         new("manhattan", "Night Avenue", "manhattan.jpg", Air.None, "A city corridor at night."),
-        new("city", "Night City", "city.jpg", Air.None, "Towers in the haze."),
         new("meadow", "Meadow", "meadow.jpg", Air.None, "Open grass and a wide sky."),
         new("orbit", "Orbit", "orbit.jpg", Air.None, "A slow turn around a lit world."),
         new("snow", "Snow Night", "snow.jpg", Air.Snow, "A quiet fall of snow."),
