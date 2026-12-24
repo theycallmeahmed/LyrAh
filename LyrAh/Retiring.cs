@@ -7,66 +7,6 @@ namespace LyrAh;
 
 internal static partial class Styles
 {
-	private static void OldFisheye(SKCanvas canvas, Player player, float w, float h, bool icons)
-	{
-		List<LyricLine> lines = player.Lines;
-		int idx = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		List<WordSpan> list = Spans(player, idx);
-		double position = player.Position;
-		float[] array = list.Select((WordSpan s) => Gfx.Measure(s.Text, Gfx.Bold, 46f)).ToArray();
-		float num = Gfx.Measure(" ", Gfx.Bold, 46f);
-		float num2 = array.Sum() + num * (float)Math.Max(list.Count - 1, 0);
-		float[] array2 = new float[list.Count];
-		float[] array3 = new float[list.Count];
-		float num3 = 0f;
-		float num4 = (w - num2) / 2f;
-		for (int i = 0; i < list.Count; i++)
-		{
-			float num5 = Math.Abs(num4 + array[i] / 2f - w / 2f) / Math.Max(w / 2f, 1f);
-			array2[i] = (float)(1.0 + 0.95 * (double)(1f - num5 * num5));
-			array3[i] = Gfx.Measure(list[i].Text, Gfx.Bold, 46f * array2[i]);
-			num3 += array3[i] + 13.8f;
-			num4 += array[i] + num;
-		}
-		num3 -= 13.8f;
-		float num6 = ((num3 > w * 0.95f) ? (w * 0.95f / num3) : 1f);
-		float num7 = (w - num3 * num6) / 2f;
-		float num8 = h * 0.5f;
-		for (int j = 0; j < list.Count; j++)
-		{
-			float num9 = 46f * array2[j] * num6;
-			float num10 = array3[j] * num6;
-			float num11 = num7 + num10 / 2f;
-			float num12 = Math.Abs(num11 - w / 2f) / Math.Max(w / 2f, 1f);
-			float num13 = num8 + num12 * num12 * 52f;
-			(float Ascent, float Descent) tuple = Gfx.Metrics(Gfx.Bold, num9);
-			float item = tuple.Ascent;
-			float item2 = tuple.Descent;
-			float num14 = num13 - (item + item2) / 2f;
-			double num15 = Gfx.Prog(list[j], position);
-			Gfx.Text(canvas, list[j].Text, num7, num14, Gfx.Bold, num9, new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, (byte)((num15 >= 1.0) ? 240u : 96u)));
-			if (num15 > 0.0 && num15 < 1.0)
-			{
-				canvas.Save();
-				canvas.ClipRect(new SKRect(num7, 0f, num7 + num10 * (float)num15, h));
-				Gfx.Text(canvas, list[j].Text, num7, num14, Gfx.Bold, num9, SKColors.White);
-				canvas.Restore();
-			}
-			if (icons && num15 > 0.0)
-			{
-				string text = IconMap.For(list[j].Text);
-				if (text != null)
-				{
-					float size = num9 * 0.5f;
-					float num16 = Gfx.Measure(text, Gfx.Emoji, size);
-					var (num17, num18) = Gfx.Metrics(Gfx.Emoji, size);
-					Gfx.Text(canvas, text, num11 - num16 / 2f, num14 - num9 * 0.95f - (num17 + num18) / 2f, Gfx.Emoji, size, new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 235));
-				}
-			}
-			num7 += num10 + 13.8f * num6;
-		}
-	}
-
 	private static void OldCode(SKCanvas canvas, Player player, float w, float h, bool icons, double time)
 	{
 		SKCanvas canvas2 = canvas;

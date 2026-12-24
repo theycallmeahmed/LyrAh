@@ -47,7 +47,6 @@ internal static partial class Styles
 		case "ship": if (PaintFg) Ship(canvas, player, w, h); break;
 		case "branches": if (PaintFg) Branches(canvas, player, w, h, time); break;
 		case "visual": if (PaintFg) Pictures(canvas, player, w, h); break;
-		case "fisheyevisual": if (PaintFg) OldFisheye(canvas, player, w, h, icons: true); break;
 		case "codestylevisual": if (PaintFg) OldCode(canvas, player, w, h, icons: true, time); break;
 		}
 	}
