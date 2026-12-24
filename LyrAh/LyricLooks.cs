@@ -15,7 +15,6 @@ internal static partial class LyricLooks
         ("typoglass", "Frosted Glass", "Frosted type on a dark plate."),
         ("particles", "Dust", "The line gathers from dust."),
         ("reveal", "Reveal", "Each word is uncovered in turn."),
-        ("breath", "Breathing", "The line gently scales with the beat."),
         ("flythrough", "Fly Through", "Words come toward you."),
         ("hologram", "Hologram", "A double-exposed cyan and magenta line."),
         ("tunnel", "Tunnel", "Receding frames around the lyric."),
@@ -512,12 +511,6 @@ internal static partial class LyricLooks
 
         switch (style)
         {
-            case "breath":
-            {
-                float s = Math.Clamp(h * 0.07f, 30f, 84f) * (1f + 0.06f * (float)pulse);
-                Gfx.KaraokeLine(canvas, spans, player.Position, cx, cy, Looks.Display, s, SKColors.White, new SKColor(255, 255, 255, 110), false, w * 0.9f);
-                break;
-            }
             case "hologram":
             {
                 float s = Math.Clamp(h * 0.07f, 30f, 80f);
