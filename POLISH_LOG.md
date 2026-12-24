@@ -151,7 +151,7 @@ Time to draw one frame, software rendering on a 4-core test machine, median ms. 
 
 ### Left for the owner
 
-- `README.md` and the website both say 71 styles. There are 55 now. Neither was edited.
+- The website still says 71 styles. There are 55 now. `README.md` was rewritten to match the app.
 - The Spotify sign-in (`Spotify.cs`) is not used by any screen in 1.4.3. Its code and callback address are untouched.
 - `RimWindow` and `RimView` are not used anywhere.
 - No Windows screen was available for this work, so nothing here has been seen running on Windows.
