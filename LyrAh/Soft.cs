@@ -107,14 +107,19 @@ internal static class Soft
             var c = surf.Canvas;
             c.Clear();
             c.Save();
-            using (var layer = new SKPaint())
+            float sigma = blur * fw / w;
+            if (sigma > 0.3f)
             {
-                float sigma = blur * fw / w;
-                if (sigma > 0.3f) layer.ImageFilter = SKImageFilter.CreateBlur(sigma, sigma, SKShaderTileMode.Clamp);
+                using var layer = new SKPaint { ImageFilter = SKImageFilter.CreateBlur(sigma, sigma, SKShaderTileMode.Clamp) };
                 c.SaveLayer(layer);
                 c.Scale(fw / w, fh / h);
                 paint(c);
                 c.Restore();
+            }
+            else
+            {
+                c.Scale(fw / w, fh / h);
+                paint(c);
             }
             c.Restore();
             img = surf.Snapshot();

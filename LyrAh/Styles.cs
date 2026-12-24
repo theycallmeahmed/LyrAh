@@ -724,13 +724,18 @@ internal static partial class Styles
 		c.RotateDegrees(-4f, w / 2f, cy);
 		const float left = 190f;
 		float maxW = w - left * 2;
+		// rows keep clear of each other however tall the text is
+		float tall = Type.Set(Spans(player, idx), Gfx.Bold, 112f, maxW, 2, 0f, 1.18f).Height, side = 0f;
+		for (int li = Math.Max(0, idx - 1); li <= Math.Min(lines.Count - 1, idx + 1); li++)
+			if (li != idx) side = Math.Max(side, Type.Set(Spans(player, li), Gfx.Bold, 112f, maxW, 2, 0f, 1.18f).Height);
+		float sep = Stage.S.Spring("sep", Math.Max(250f, (tall + side * 0.56f) / 2f + 48f), 90, 19);
 		// each line sails across: in from the right, a moment at the centre, out to the left
 		for (int li = Math.Max(0, idx - 2); li <= Math.Min(lines.Count - 1, idx + 2); li++)
 		{
 			float d = li - Math.Max(0, glide), near = Math.Clamp(1f - Math.Abs(d), 0f, 1f), vis = 1f - Math.Clamp(Math.Abs(d) - 1f, 0f, 1f);
 			if (vis <= 0) continue;
 			var b = Type.Set(Spans(player, li), Gfx.Bold, 112f, maxW, 2, 0f, 1.18f);
-			float z = 0.56f + 0.44f * near, x = left + d * 150f, y = cy + Math.Sign(d) * Math.Min(1f, Math.Abs(d)) * 250f + (Math.Abs(d) > 1 ? (d - Math.Sign(d)) * 170f : 0);
+			float z = 0.56f + 0.44f * near, x = left + d * 150f, y = cy + Math.Sign(d) * Math.Min(1f, Math.Abs(d)) * sep + (Math.Abs(d) > 1 ? (d - Math.Sign(d)) * 170f : 0);
 			c.Save();
 			c.Translate(x, y);
 			c.Scale(z);
@@ -741,9 +746,9 @@ internal static partial class Styles
 			if (cur >= 0)
 			{
 				ref readonly var a = ref b.Words[cur];
-				string k = "sail" + li;
+				string k = "sail" + li + "r" + a.Row; // each row has its own pill, so it never cuts across the line
 				float py = ty + a.Row * b.RowH + b.RowH / 2f;
-				float px = Stage.S.Spring(k + "x", a.X, 300, 30), pw = Stage.S.Spring(k + "w", a.W, 300, 30), pc = Stage.S.Spring(k + "y", py, 380, 34);
+				float px = Stage.S.Spring(k + "x", a.X, 300, 30), pw = Stage.S.Spring(k + "w", a.W, 300, 30, a.W * 0.3f), pc = py;
 				pill = SKRect.Create(px - 22f, pc - b.Size * 0.62f, pw + 44f, b.Size * 1.24f);
 				using var p = new SKPaint { IsAntialias = true, Color = Stage.White(near) };
 				c.DrawRoundRect(pill, 26f, 26f, p);

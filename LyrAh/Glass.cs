@@ -124,7 +124,13 @@ internal static class Glass
     /// </summary>
     public static void Wallpaper(SKCanvas canvas, Player player, float w, float h, double t, float dim = 0.38f)
     {
-        t = Motion.Ambient(t);
+        // everything here is soft light, so it is mixed small and drawn once: one full-screen pass instead of four
+        double at = Motion.Ambient(t);
+        Soft.Field("wall", canvas, w, h, 0f, c => Backdrop(c, player, w, h, at, dim));
+    }
+
+    private static void Backdrop(SKCanvas canvas, Player player, float w, float h, double t, float dim)
+    {
         var full = new SKRect(0, 0, w, h);
         using var p = new SKPaint { IsDither = true };
         p.Shader = SKShader.CreateLinearGradient(new SKPoint(0, 0), new SKPoint(w, h),
@@ -293,32 +299,6 @@ internal static class Glass
         if (Width(s, f, size) <= maxW) return s;
         while (s.Length > 1 && Width(s + "…", f, size) > maxW) s = s.Substring(0, s.Length - 1);
         return s.TrimEnd() + "…";
-    }
-
-    /// <summary>Karaoke-filled line, left aligned, returns the drawn width.</summary>
-    public static float Karaoke(SKCanvas canvas, System.Collections.Generic.IReadOnlyList<WordSpan> spans, double pos,
-        float x, float baseline, SKTypeface f, float size, SKColor sung, SKColor unsung, float maxW = 0)
-    {
-        float space = Width(" ", f, size);
-        float total = 0;
-        foreach (var s in spans) total += Width(s.Text, f, size) + space;
-        if (maxW > 0 && total > maxW) { size *= maxW / total; space = Width(" ", f, size); }
-        float cx = x;
-        foreach (var s in spans)
-        {
-            float ww = Width(s.Text, f, size);
-            double pr = Gfx.Prog(s, pos);
-            Draw(canvas, s.Text, cx, baseline, f, size, unsung);
-            if (pr > 0)
-            {
-                canvas.Save();
-                canvas.ClipRect(new SKRect(cx - 2, baseline - size * 1.4f, cx + ww * (float)pr, baseline + size * 0.5f));
-                Draw(canvas, s.Text, cx, baseline, f, size, sung);
-                canvas.Restore();
-            }
-            cx += ww + space;
-        }
-        return cx - x;
     }
 
     // ---------- glyphs ----------

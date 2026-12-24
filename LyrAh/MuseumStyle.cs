@@ -58,9 +58,9 @@ internal static class MuseumStyle
         float x = frame.Right + 120f, mw = w - x - Math.Max(130f, (w - span) / 2f + 130f);
         var snap = p.Snapshot;
         const float labelH = 132f;
-        Type.Roll(c, p, x, frame.Top + (frame.Height - labelH) / 2f - 10f, new Type.RollStyle
+        Type.Roll(c, p, x, frame.Top + (frame.Height - labelH) / 2f - 34f, new Type.RollStyle
         {
-            Face = Looks.Serif, Size = 96f, MaxW = mw, Align = 0f, Rows = 5, Before = 0, After = 1, Context = 0.42f, Gap = 40f, Leading = 1.12f, MaxH = 440f, Lift = 0f, Top = -400f, Bottom = frame.Bottom - labelH - 34f,
+            Face = Looks.Serif, Size = 96f, MaxW = mw, Align = 0f, Rows = 5, Before = 0, After = 1, Context = 0.42f, Gap = 40f, Leading = 1.12f, MaxH = 440f, Lift = 0f, Top = -400f, Bottom = frame.Bottom - labelH - 4f,
             Sung = ink, Unsung = ink.Fade(0.30f), Past = ink.Fade(0.4f), Next = ink.Fade(0.52f)
         });
         if (snap == null) return;

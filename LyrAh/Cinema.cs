@@ -70,13 +70,29 @@ internal static class Cinema
     }
 
     private static readonly Dictionary<string, SKImage> Tex = new();
+    private static readonly List<string> Recent = new();
     private static readonly object Gate = new();
+
+    /// <summary>Keeps the last few photographs. A decoded one is about 8 MB, so browsing every scene must not hold them all.</summary>
+    private static SKImage Keep(string file, SKImage img)
+    {
+        Tex[file] = img;
+        Recent.Remove(file);
+        Recent.Add(file);
+        // dropped, not disposed: another view may still be drawing it
+        if (Recent.Count > 6) { Tex.Remove(Recent[0]); Recent.RemoveAt(0); }
+        return img;
+    }
 
     public static SKImage? Texture(string file)
     {
         lock (Gate)
         {
-            if (Tex.TryGetValue(file, out var hit)) return hit;
+            if (Tex.TryGetValue(file, out var hit))
+            {
+                if (Recent[^1] != file) { Recent.Remove(file); Recent.Add(file); }
+                return hit;
+            }
             foreach (var path in OpenPaths(file))
             {
                 try
@@ -89,15 +105,13 @@ internal static class Cinema
                         using var bmp = SKBitmap.Decode(s);
                         if (bmp == null) continue;
                         var img = SKImage.FromBitmap(bmp);
-                        Tex[file] = img;
-                        return img;
+                        return Keep(file, img);
                     }
                     if (File.Exists(path))
                     {
                         var img = SKImage.FromEncodedData(path);
                         if (img == null) continue;
-                        Tex[file] = img;
-                        return img;
+                        return Keep(file, img);
                     }
                 }
                 catch { }

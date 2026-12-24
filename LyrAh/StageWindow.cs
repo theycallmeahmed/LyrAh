@@ -216,6 +216,8 @@ public sealed class StageWindow : Window
 		};
 		base.Closed += delegate
 		{
+			// a hidden capsule still counts as an open window and would keep LyrAh running unseen
+			try { _mini?.Close(); } catch { }
 			_player.Dispose();
 			_beat.Dispose();
 		};
