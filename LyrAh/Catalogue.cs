@@ -34,7 +34,6 @@ internal static class Catalogue
         new("branches", "Tree Branch", Typography, "Words leaf along a branch."),
         new("visual", "Picture Words", Typography, "Words become pictures as they are sung."),
         new("swiss", "Colour Block", Typography, "One flat colour, one shape, very large type."),
-        new("bento", "Tiles", Everyday, "The song as a dashboard of tiles."),
         new("flow", "Flow", Typography, "The whole song scrolling past, out of focus with distance."),
         new("tuner", "Radio Dial", Everyday, "Words slide along a tuning scale under the needle."),
         new("museum", "Museum Wall", Everyday, "The cover hung and lit, the lyric on the wall beside it."),
