@@ -15,14 +15,19 @@ internal static partial class Styles
 
 	private static bool PaintFg => Pass != 1;
 
-	private static readonly HashSet<string> Own = new() { "aurora", "canvas", "glow", "editorial", "codestyle", "imessage", "urdu" };
+	private static readonly HashSet<string> Own = new() { "aurora", "canvas", "glow", "editorial", "codestyle", "imessage", "urdu", "swiss" };
 
 	/// <summary>True when the style paints its own background instead of the user's chosen one.</summary>
 	public static bool OwnsBackground(string style) =>
 		Own.Contains(style) || NativeStyles.Ids.Contains(style) || Cinema.Ids.Contains(style) || LyricLooks.Ids.Contains(style);
 
 	/// <summary>True for paper-coloured styles, where the credit has to be dark.</summary>
-	public static bool IsLight(string style) => style is "editorial";
+	public static bool IsLight(string style, Player player) => style switch
+	{
+		"editorial" => true,
+		"swiss" => SwissStyle.IsLight(player),
+		_ => false
+	};
 
 	public static void Draw(string style, SKCanvas canvas, Player player, float w, float h, double pulse, double time)
 	{
@@ -46,6 +51,7 @@ internal static partial class Styles
 		case "stack": if (PaintFg) Stack(canvas, player, w, h); break;
 		case "ship": if (PaintFg) Ship(canvas, player, w, h); break;
 		case "branches": if (PaintFg) Branches(canvas, player, w, h, time); break;
+		case "swiss": SwissStyle.Draw(canvas, player, w, h); break;
 		case "visual": if (PaintFg) Pictures(canvas, player, w, h); break;
 		}
 	}

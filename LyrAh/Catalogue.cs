@@ -33,6 +33,7 @@ internal static class Catalogue
         new("ship", "Sailing Lines", Typography, "Lines sail across at a tilt."),
         new("branches", "Tree Branch", Typography, "Words leaf along a branch."),
         new("visual", "Picture Words", Typography, "Words become pictures as they are sung."),
+        new("swiss", "Colour Block", Typography, "One flat colour, one shape, very large type."),
     };
 
     private static readonly HashSet<string> EverydayLooks = new() { "terminal", "slot", "metro" };

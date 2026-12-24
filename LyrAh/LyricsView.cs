@@ -74,7 +74,7 @@ public sealed class LyricsView : Control
 			string mode = idle ? "idle" : lyrics ? "lyrics:" + style : "none";
 			if (mode != _mode) { _mode = mode; _modeAt = Motion.Now; }
 			float into = Motion.Reduced ? 1f : Motion.OutCubic((Motion.Now - _modeAt) / 0.55);
-			bool lightPage = lyrics && LyrAh.Styles.IsLight(style);
+			bool lightPage = lyrics && LyrAh.Styles.IsLight(style, player);
 
 			if (lyrics)
 			{
