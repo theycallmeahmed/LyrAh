@@ -177,9 +177,11 @@ public sealed class SmtcPlayer : IDisposable
 			_mgr.SessionsChanged += OnSessionsChanged;
 			await RefreshAsync(full: true).ConfigureAwait(false);
 		}
-		catch
+		catch (Exception ex)
 		{
-			LastError = "";
+			// shown on the idle screen, where "play something" would be misleading
+			if (ex is not OperationCanceledException) LastError = "Windows did not share media information. Restart LyrAh to try again.";
+			DebugLog.Write($"smtc start failed: {ex.GetType().Name}: {ex.Message}");
 			_mgr = null;
 		}
 #endif

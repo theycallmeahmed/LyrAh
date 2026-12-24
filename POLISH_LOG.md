@@ -57,3 +57,13 @@ Frame times come from an off-screen CPU renderer on Linux. They compare one buil
 | A new cursor was created each time the pointer hid | Fixed. |
 | Lock-screen buttons had no hover or press state | Fixed. |
 | Rim window (`RimWindow`, `RimView`) is not used anywhere | Left alone, flagged. |
+
+## Phase 4: empty and error states
+
+| Defect | Status |
+|---|---|
+| "No lyrics" and "no internet" looked the same | Fixed. Offline has its own message, and LyrAh retries every 15 seconds until it gets through. |
+| If Windows refused media access, the idle screen kept saying to play something | Fixed. It says what went wrong. |
+| Idle screen could burn in on a TV left on | Fixed. The clock drifts slowly. |
+| Searching, not found, offline, idle and error states | Redesigned with the same glass and type as the stage. |
+| "Login expired" state | Not reachable. The Spotify sign-in code (`Spotify.cs`) is not used by any screen in 1.4.3. The code is untouched. Flagged. |
