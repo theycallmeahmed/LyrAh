@@ -64,7 +64,8 @@ Reviewed with Impeccable (critique, polish, clarify and the craft floor) and Ant
 
 | Finding | Change |
 |---|---|
-| Violet accent and drifting glow behind every window: a stock look unrelated to LyrAh | Ink, bone and green from the logo. The accent now comes from the playing cover, and marks only selection, focus and "on". |
+| Violet accent and drifting glow behind every window: a stock look unrelated to LyrAh | Ink, bone and green from the logo. The accent now comes from the playing cover, and marks only selection and "on". |
+| The keyboard focus ring was clipped away by the control it surrounded | Fixed. A bone ring shows around the focused control. |
 | Settings was a stack of identical rounded cards | Plain rows under headings, parted by hairlines. |
 | Settings offered every style in one long drop-down | A picture of the current style and a "Change style" button. |
 | "In use" looked like the main action | It is a plain button. The bone button appears only when there is something to apply. |

@@ -7,7 +7,7 @@
     One design system for every LyrAh window, taken from the logo: ink, bone and headphone green.
     The surfaces are neutral so that the album cover is the only colour in the room.
     Accent follows the cover that is playing (Ui.Follow) and falls back to the green. It marks
-    selection, focus and "on", nothing else. The main button is bone.
+    selection and "on", nothing else. The main button and the focus ring are bone.
     Type: Inter. 12 supporting, 13 body, 15 lead, 20 window title, 28 style name. Grid: 4.
     Radii: 6 key, 8 row, 10 control, 14 popover.
   -->
@@ -120,9 +120,11 @@
 
     <!-- focus: the same ring on every control -->
     <Style Selector="Button, ToggleButton, ComboBox, Slider, ComboBoxItem">
+      <!-- the ring sits outside the control, so the control must not clip it away -->
+      <Setter Property="ClipToBounds" Value="False" />
       <Setter Property="FocusAdorner">
         <FocusAdornerTemplate>
-          <Border BorderBrush="{StaticResource Accent}" BorderThickness="2" CornerRadius="12" Margin="-3" />
+          <Border AdornerLayer.IsClipEnabled="False" BorderBrush="{StaticResource Ink}" BorderThickness="2" CornerRadius="13" Margin="-4" />
         </FocusAdornerTemplate>
       </Setter>
     </Style>
