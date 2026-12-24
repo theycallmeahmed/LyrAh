@@ -36,7 +36,6 @@ internal static class Cinema
         new("storm", "Storm", "storm.jpg", Air.Lightning, "Weather rolling in."),
         new("tide", "Tide", "tide.jpg", Air.None, "The line comes in with the water."),
         new("moonsea", "Moonlit Sea", "moonsea.jpg", Air.None, "A path of light on the water."),
-        new("sea", "Sailboat", "sea.jpg", Air.None, "A graphic sea under the words."),
         new("eclipse", "Eclipse", "eclipse.jpg", Air.None, "A dark disc over a bright rim."),
         new("desert", "Desert Night", "desert.jpg", Air.Stars, "Dunes and a long horizon."),
         new("glasshand", "Crystal Ball", "glasshand.jpg", Air.None, "A still life in glass."),
