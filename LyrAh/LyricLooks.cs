@@ -16,7 +16,6 @@ internal static partial class LyricLooks
         ("particles", "Dust", "The line gathers from dust."),
         ("reveal", "Reveal", "Each word is uncovered in turn."),
         ("flythrough", "Fly Through", "Words come toward you."),
-        ("tunnel", "Tunnel", "Receding frames around the lyric."),
         ("spiral", "Spiral", "The words wind inward."),
         ("globe", "Globe", "A line wrapped on a sphere."),
         ("slot", "Flip Words", "Each word flips into place."),
@@ -510,19 +509,6 @@ internal static partial class LyricLooks
 
         switch (style)
         {
-            case "tunnel":
-            {
-                using var st = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f, Color = new SKColor(255, 255, 255, 30) };
-                for (int i = 0; i < 8; i++)
-                {
-                    float t = (float)((time * 0.2 + i / 8.0) % 1.0);
-                    float s = 0.1f + t * 1.1f;
-                    canvas.DrawRect(new SKRect(cx - w * s / 2, cy - h * s / 2, cx + w * s / 2, cy + h * s / 2), st);
-                }
-                float sz = Math.Clamp(h * 0.06f, 28f, 70f);
-                Gfx.KaraokeLine(canvas, spans, player.Position, cx, cy, Looks.Display, sz, SKColors.White, new SKColor(255, 255, 255, 100), false, w * 0.8f);
-                break;
-            }
             case "spiral":
             {
                 float s = Math.Clamp(h * 0.045f, 18f, 40f);
