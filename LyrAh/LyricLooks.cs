@@ -20,7 +20,6 @@ internal static partial class LyricLooks
         ("typwall", "Wall of Lyrics", "A wall of upcoming lines."),
         ("metro", "Station Sign", "Condensed type on a sign."),
         ("waveform", "Sound Wave", "The line rides a sound wave."),
-        ("collage", "Collage", "Words as torn scraps of type."),
     };
 
     public static readonly HashSet<string> Ids = new();
@@ -96,7 +95,6 @@ internal static partial class LyricLooks
                 break;
             case "metro": Metro(c, player, w, h, cx, cy); break;
             case "waveform": Wave(c, player, w, h, cx, cy, time); break;
-            default: Retiring(c, player, w, h, pulse, time, style); break;
         }
     }
 
@@ -495,44 +493,6 @@ internal static partial class LyricLooks
         Type.Label(c, Glass.Clock(pos), x0, mid + 116f, Glass.Semibold, 27f, Stage.White(0.7f), 0f);
         Type.Label(c, Glass.Clock(dur), x1, mid + 116f, Glass.Semibold, 27f, Stage.White(0.5f), 1f);
         Type.Roll(c, player, cx, (mid - 90f) * 0.53f, new Type.RollStyle { Face = Gfx.Bold, Size = 124f, MaxW = w * 0.82f, Rows = 3, Before = 0, After = 0, Gap = 100f, Context = 0.9f, MaxH = 440f });
-    }
-
-    private static void Retiring(SKCanvas canvas, Player player, float w, float h, double pulse, double time, string style)
-    {
-        var lines = player.Lines;
-        int idx = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-        var spans = player.SpansFor(idx);
-        string text = lines[idx].Text;
-        float cx = w / 2f, cy = h * 0.5f;
-
-        switch (style)
-        {
-            case "collage":
-            {
-                var rng = new Random(idx * 17);
-                float s = Math.Clamp(h * 0.055f, 24f, 64f);
-                float x = w * 0.12f, y = h * 0.32f;
-                for (int i = 0; i < spans.Count; i++)
-                {
-                    float rot = (float)(rng.NextDouble() * 16 - 8);
-                    canvas.Save();
-                    canvas.Translate(x, y);
-                    canvas.RotateDegrees(rot);
-                    float ww = Glyphs.Measure(spans[i].Text, Looks.Serif, s);
-                    var card = new SKRect(-8, -s * 0.8f, ww + 8, s * 0.5f);
-                    using (var fill = new SKPaint { Color = i % 2 == 0 ? new SKColor(245, 240, 230) : new SKColor(30, 30, 34), IsAntialias = true })
-                        canvas.DrawRect(card, fill);
-                    Glyphs.Draw(canvas, spans[i].Text, 0, 0, Looks.Serif, s, i % 2 == 0 ? new SKColor(20, 20, 20) : SKColors.White);
-                    canvas.Restore();
-                    x += ww + 18;
-                    if (x > w * 0.85f) { x = w * 0.12f; y += s * 1.6f; }
-                }
-                break;
-            }
-            default:
-                Gfx.KaraokeLine(canvas, spans, player.Position, cx, cy, Looks.Display, Math.Clamp(h * 0.06f, 28f, 70f), SKColors.White, new SKColor(255, 255, 255, 110), false, w * 0.9f);
-                break;
-        }
     }
 
     private static int CurrentWord(IReadOnlyList<WordSpan> spans, double pos)
