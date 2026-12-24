@@ -36,7 +36,7 @@ public sealed class GalleryWindow : Window
 		["branches"] = "Words grow along branches.",
 		["web"] = "Caught in a web of words.",
 		["visual"] = "Words become pictures as they are sung.",
-		["fisheyevisual"] = "Visual, through a fisheye lens.",
+		["fisheyevisual"] = "Picture words, through a fisheye lens.",
 		["codestylevisual"] = "Code editor, but the words light up."
 	};
 

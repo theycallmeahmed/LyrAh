@@ -133,6 +133,23 @@ public sealed class Player : IDisposable
 		}
 	}
 
+	/// <summary>Lock-screen widget transport: toggle play/pause on the current source.
+	/// Awaited end to end so the caller can toast the real outcome.</summary>
+	public Task<(bool Ok, string Detail)> TogglePlayPauseAsync()
+	{
+		var snap = Snapshot;
+		if (snap == null)
+		{
+			DebugLog.Write("transport toggle: no snapshot (nothing playing)");
+			return Task.FromResult((false, "nothing playing"));
+		}
+		return _smtc.PlayPauseAsync(snap.Playing);
+	}
+
+	public Task<(bool Ok, string Detail)> NextTrackAsync() => _smtc.SkipNextAsync();
+
+	public Task<(bool Ok, string Detail)> PreviousTrackAsync() => _smtc.SkipPreviousAsync();
+
 	private async Task RunAsync(CancellationToken ct)
 	{
 		if (!Demo.Enabled)

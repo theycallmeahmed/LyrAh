@@ -55,6 +55,101 @@ public sealed class SmtcPlayer : IDisposable
 		}
 	}
 
+	/// <summary>
+	/// Transport control for the bound session (lock-screen widget buttons).
+	/// Awaited, with the WinRT result honoured: returns (Ok, Detail) and logs every
+	/// attempt to lyrah-debug.log. The 1.4.2 version fired these calls unawaited and
+	/// discarded the returned bool, so a refused command looked identical to success.
+	/// </summary>
+	public async Task<(bool Ok, string Detail)> PlayPauseAsync(bool playing)
+	{
+#if WINDOWS
+		var s = _session;
+		if (s == null)
+		{
+			DebugLog.Write("transport playpause: NO SESSION bound");
+			return (false, "no media session");
+		}
+		try
+		{
+			bool ok = await (playing ? s.TryPauseAsync() : s.TryPlayAsync()).AsTask().ConfigureAwait(false);
+			string detail = $"session={SafeAumid(s)} try{(playing ? "Pause" : "Play")} -> {ok}";
+			DebugLog.Write("transport: " + detail);
+			return (ok, detail);
+		}
+		catch (Exception ex)
+		{
+			DebugLog.Write($"transport playpause EXCEPTION: {ex.GetType().Name}: {ex.Message}");
+			return (false, ex.Message);
+		}
+#else
+		DebugLog.Write("transport playpause: not a Windows build");
+		return (false, "not a Windows build");
+#endif
+	}
+
+	public async Task<(bool Ok, string Detail)> SkipNextAsync()
+	{
+#if WINDOWS
+		var s = _session;
+		if (s == null)
+		{
+			DebugLog.Write("transport skipnext: NO SESSION bound");
+			return (false, "no media session");
+		}
+		try
+		{
+			bool ok = await s.TrySkipNextAsync().AsTask().ConfigureAwait(false);
+			string detail = $"session={SafeAumid(s)} trySkipNext -> {ok}";
+			DebugLog.Write("transport: " + detail);
+			return (ok, detail);
+		}
+		catch (Exception ex)
+		{
+			DebugLog.Write($"transport skipnext EXCEPTION: {ex.GetType().Name}: {ex.Message}");
+			return (false, ex.Message);
+		}
+#else
+		DebugLog.Write("transport skipnext: not a Windows build");
+		return (false, "not a Windows build");
+#endif
+	}
+
+	public async Task<(bool Ok, string Detail)> SkipPreviousAsync()
+	{
+#if WINDOWS
+		var s = _session;
+		if (s == null)
+		{
+			DebugLog.Write("transport skipprev: NO SESSION bound");
+			return (false, "no media session");
+		}
+		try
+		{
+			bool ok = await s.TrySkipPreviousAsync().AsTask().ConfigureAwait(false);
+			string detail = $"session={SafeAumid(s)} trySkipPrevious -> {ok}";
+			DebugLog.Write("transport: " + detail);
+			return (ok, detail);
+		}
+		catch (Exception ex)
+		{
+			DebugLog.Write($"transport skipprev EXCEPTION: {ex.GetType().Name}: {ex.Message}");
+			return (false, ex.Message);
+		}
+#else
+		DebugLog.Write("transport skipprev: not a Windows build");
+		return (false, "not a Windows build");
+#endif
+	}
+
+#if WINDOWS
+	private static string SafeAumid(GlobalSystemMediaTransportControlsSession s)
+	{
+		try { return s.SourceAppUserModelId ?? "?"; }
+		catch { return "?"; }
+	}
+#endif
+
 	public Task WaitAsync(TimeSpan delay, CancellationToken ct)
 	{
 		return Task.WhenAny(_wake.WaitAsync(ct), Task.Delay(delay, ct));

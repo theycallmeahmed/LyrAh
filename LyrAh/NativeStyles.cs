@@ -33,6 +33,20 @@ internal static class NativeStyles
     private static readonly SKColor White = SKColors.White;
     private static SKColor W(byte a) => new SKColor(255, 255, 255, a);
 
+    // Transport hit targets, refreshed on every lock-screen widget draw (view coordinates).
+    public static SKRect HitPrev, HitPlay, HitNext;
+    public static bool HitsLive;
+
+    /// <summary>Returns "prev", "play" or "next" when the point lands on a lock-screen transport button.</summary>
+    public static string? HitTest(float x, float y)
+    {
+        if (!HitsLive) return null;
+        if (HitPlay.Contains(x, y)) return "play";
+        if (HitPrev.Contains(x, y)) return "prev";
+        if (HitNext.Contains(x, y)) return "next";
+        return null;
+    }
+
     private static (List<LyricLine> lines, int idx) Current(Player p)
     {
         var lines = p.Lines!;
@@ -56,14 +70,16 @@ internal static class NativeStyles
         float u = Math.Min(w / 16f, h / 9f); // layout unit
 
         // date + clock (tinted toward the album accent, like a depth-effect clock)
-        Glass.DrawCentered(c, now.ToString("dddd, d MMMM"), w / 2, h * 0.115f, Glass.Semibold, u * 0.42f, W(225));
+        // Raised in 1.4.3: clock centre h*0.19 (was 0.215 in 1.4.2, 0.255 originally) —
+        // the earlier 0.04h step was too small to notice on a TV across the room.
+        Glass.DrawCentered(c, now.ToString("dddd, d MMMM"), w / 2, h * 0.050f, Glass.Semibold, u * 0.42f, W(225));
         string clock = now.ToString("h:mm");
         float cs = u * 2.15f;
         using (var cp = new SKPaint { IsAntialias = true })
         {
             var (asc, desc) = Gfx.Metrics(Glass.ClockBold, cs);
             float cw = Glass.Width(clock, Glass.ClockBold, cs);
-            float base0 = h * 0.255f - (asc + desc) / 2;
+            float base0 = h * 0.190f - (asc + desc) / 2;
             cp.Shader = SKShader.CreateLinearGradient(new SKPoint(0, base0 + asc), new SKPoint(0, base0),
                 new[] { W(250), Glass.Mix(White, Glass.Tone(p.Accent, 70, 80), 0.55f) }, SKShaderTileMode.Clamp);
             using var font = new SKFont(Glass.ClockBold, cs);
@@ -99,6 +115,7 @@ internal static class NativeStyles
             Glass.DrawCentered(c, Glass.Fit(lines[idx + 1].Text, Glass.Semibold, u * 0.42f, maxW), w / 2, ly + u * 0.9f, Glass.Semibold, u * 0.42f, W(120));
 
         // glass now-playing widget
+        HitsLive = false; // re-armed by the widget draw below, only while it is on screen
         NowPlayingWidget(c, p, w, h, frost, new SKRect(w / 2 - Math.Min(w * 0.46f, u * 9.2f) / 2, h * 0.70f,
             w / 2 + Math.Min(w * 0.46f, u * 9.2f) / 2, h * 0.70f + u * 2.15f), t);
 
@@ -147,6 +164,12 @@ internal static class NativeStyles
         Glass.Skip(c, r.MidX - gs * 2.6f, gy, gs, W(230), false);
         Glass.Play(c, r.MidX, gy, gs * 1.1f, White, snap.Playing);
         Glass.Skip(c, r.MidX + gs * 2.6f, gy, gs, W(230), true);
+        // generous click targets around the glyphs, in the same view coordinates
+        float hb = gs * 1.3f;
+        HitPrev = new SKRect(r.MidX - gs * 2.6f - hb, gy - hb, r.MidX - gs * 2.6f + hb, gy + hb);
+        HitPlay = new SKRect(r.MidX - hb, gy - hb, r.MidX + hb, gy + hb);
+        HitNext = new SKRect(r.MidX + gs * 2.6f - hb, gy - hb, r.MidX + gs * 2.6f + hb, gy + hb);
+        HitsLive = true;
     }
 
     // ------------------------------------------------------------------ notifications

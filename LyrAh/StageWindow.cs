@@ -23,24 +23,24 @@ public sealed class StageWindow : Window
 			("notify", "Notifications"),
 			("maps", "Maps"),
 			("wallet", "Wallet Pass"),
-			("constellation", "Constellation"),
+			("constellation", "Star Words"),
 			("poster", "Poster"),
-			("aurora", "Aurora"),
-			("canvas", "Living Canvas"),
-			("glow", "Ambient Glow"),
-			("inkfall", "Inkfall"),
+			("aurora", "Light Waves"),
+			("canvas", "Full Cover"),
+			("glow", "Glow"),
+			("inkfall", "Falling Letters"),
 			("fisheye", "Fisheye"),
-			("editorial", "Editorial"),
-			("codestyle", "Codestyle"),
-			("imessage", "Native Design"),
-			("urdu", "Urdu Cinema"),
-			("stack", "Stack"),
-			("ship", "Ship"),
-			("branches", "Branches"),
-			("web", "Web"),
-			("visual", "Visual"),
-			("fisheyevisual", "Fisheye Visual"),
-			("codestylevisual", "Codestyle Visual")
+			("editorial", "Newspaper"),
+			("codestyle", "Code"),
+			("imessage", "Messages"),
+			("urdu", "Urdu Film"),
+			("stack", "Stacked Words"),
+			("ship", "Sailing Lines"),
+			("branches", "Tree Branch"),
+			("web", "Spider Web"),
+			("visual", "Picture Words"),
+			("fisheyevisual", "Fisheye Pictures"),
+			("codestylevisual", "Code Visual")
 		};
 		foreach (var s in Cinema.Catalog) list.Add((s.Id, s.Title));
 		foreach (var c in LyricLooks.Catalog) list.Add((c.Id, c.Name));
@@ -132,6 +132,7 @@ public sealed class StageWindow : Window
 
 	public StageWindow(Config cfg)
 	{
+		DebugLog.Write($"=== LyrAh stage start (OS {Environment.OSVersion}, base {AppContext.BaseDirectory})");
 		_cfg = cfg;
 		_style = cfg.Style ?? "constellation";
 		_scene = cfg.Scene;
@@ -150,6 +151,45 @@ public sealed class StageWindow : Window
 		_view.ContextMenu = BuildMenu();
 		base.ContextMenu = BuildMenu();
 		base.KeyDown += OnKeyDown;
+		base.PointerPressed += OnStagePointerPressed;
+		// Mini-mode independence: while the capsule is alive, closing or minimising
+		// the stage collapses it INTO the capsule (hide) instead of exiting — see
+		// OnStageClosing / OnStageWindowStateChanged. Explicit quits (tray, menu)
+		// go through ExitApp(), which sets _forceExit so the close really closes.
+		base.Closing += OnStageClosing;
+		base.PropertyChanged += delegate(object? _, Avalonia.AvaloniaPropertyChangedEventArgs e)
+		{
+			if (e.Property == WindowStateProperty)
+				OnStageWindowStateChanged();
+			else if (e.Property == IsVisibleProperty && _mini != null)
+				_mini.DrivePlayer = !base.IsVisible && MiniActive;
+		};
+		// Fullscreen must not trap the user: while another app holds focus, the stage
+		// must physically leave the top of the z-order. The 1.4.2 fix only flipped
+		// Avalonia's Topmost property from Deactivated/Activated, which did not free
+		// Alt+Tab on Windows — so now the native window is driven directly as well:
+		// on Deactivated it is sent to the BOTTOM of the z-order (below even normal
+		// windows, so the incoming app is visible even if Windows denies it a
+		// foreground raise), and on Activated it is put back on top. Every
+		// transition is logged to lyrah-debug.log.
+		base.Deactivated += delegate
+		{
+			DebugLog.Write($"window Deactivated (state={base.WindowState}, topmost={base.Topmost})");
+			if (base.WindowState == WindowState.FullScreen)
+			{
+				base.Topmost = false;
+				NativeZOrder(top: false);
+			}
+		};
+		base.Activated += delegate
+		{
+			DebugLog.Write($"window Activated (state={base.WindowState}, topmost={base.Topmost})");
+			if (base.WindowState == WindowState.FullScreen)
+			{
+				base.Topmost = true;
+				NativeZOrder(top: true);
+			}
+		};
 		base.PointerMoved += delegate
 		{
 			_lastMouseMove = DateTime.UtcNow;
@@ -221,6 +261,80 @@ public sealed class StageWindow : Window
 				_cursorHidden = true;
 			}
 			RequestAnimationFrame(Frame);
+		}
+	}
+
+	/// <summary>Lock-screen widget transport buttons: the only clickable stage controls.</summary>
+	private async void OnStagePointerPressed(object? sender, PointerPressedEventArgs e)
+	{
+		if (_style != "lockscreen")
+			return;
+		if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+			return;
+		var pos = e.GetPosition(_view);
+		// The foreground pass that draws the widget is scaled about the view centre by
+		// TextScale x ContentScale (LyricsView.DrawSkia), but the hit rects are recorded
+		// in unscaled design coordinates. At any DIP size other than exactly 1920x1080
+		// (or TextScale != 1) the raw pointer point therefore misses the drawn buttons —
+		// the 1.4.2 bug. Map the point back into design coordinates before hit-testing.
+		float vw = (float)_view.Bounds.Width, vh = (float)_view.Bounds.Height;
+		float scale = Layout.StageTextScale(_cfg.TextScale, vw, vh);
+		var (dx, dy) = Layout.ViewToDesign((float)pos.X, (float)pos.Y, vw, vh, scale);
+		string? hit = NativeStyles.HitTest(dx, dy);
+		DebugLog.Write($"pointer: raw=({pos.X:0},{pos.Y:0}) view={vw:0}x{vh:0} scale={scale:0.000} design=({dx:0},{dy:0}) hitsLive={NativeStyles.HitsLive} hit={hit ?? "none"}");
+		if (hit == null)
+			return;
+		e.Handled = true;
+		if (hit == "play")
+		{
+			bool playing = _player.Snapshot?.Playing ?? false;
+			var r = await _player.TogglePlayPauseAsync();
+			Toast(r.Ok ? (playing ? "Paused" : "Playing") : (playing ? "Couldn't pause" : "Couldn't play"));
+		}
+		else if (hit == "next")
+		{
+			var r = await _player.NextTrackAsync();
+			Toast(r.Ok ? "Next track" : "Couldn't skip");
+		}
+		else if (hit == "prev")
+		{
+			var r = await _player.PreviousTrackAsync();
+			Toast(r.Ok ? "Previous track" : "Couldn't skip");
+		}
+	}
+
+	// --- Native z-order control (Windows) -------------------------------------
+	// Avalonia's Topmost property alone did not release Alt+Tab for this borderless
+	// fullscreen window, so the HWND is driven directly: HWND_BOTTOM on deactivate
+	// guarantees the stage is out of the way; HWND_TOPMOST on activate restores it.
+	[DllImport("user32.dll", SetLastError = true)]
+	private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+	private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+	private static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
+	private const uint SWP_NOSIZE = 0x0001;
+	private const uint SWP_NOMOVE = 0x0002;
+	private const uint SWP_NOACTIVATE = 0x0010;
+
+	private void NativeZOrder(bool top)
+	{
+		try
+		{
+			if (!OperatingSystem.IsWindows())
+				return;
+			IntPtr hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+			if (hwnd == IntPtr.Zero)
+			{
+				DebugLog.Write("zorder: no platform handle");
+				return;
+			}
+			bool ok = SetWindowPos(hwnd, top ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0,
+				SWP_NOMOVE | SWP_NOSIZE | (top ? 0u : SWP_NOACTIVATE));
+			DebugLog.Write($"zorder: -> {(top ? "TOPMOST" : "BOTTOM")} ok={ok}");
+		}
+		catch (Exception ex)
+		{
+			DebugLog.Write($"zorder EXCEPTION: {ex.GetType().Name}: {ex.Message}");
 		}
 	}
 
@@ -392,6 +506,7 @@ public sealed class StageWindow : Window
 	private void SetStyle(string id)
 	{
 		_style = id;
+		DebugLog.Write($"style -> {id}");
 		_cfg.Style = id;
 		_cfg.Save();
 	}
@@ -429,18 +544,102 @@ public sealed class StageWindow : Window
 			if (_mini == null)
 			{
 				_mini = new MiniWindow(_player);
-				_mini.HiddenByUser += delegate
-				{
-					_cfg.MiniOn = false;
-					_cfg.Save();
-				};
+				_mini.RestoreRequested += RestoreFromCapsule;
+				_mini.DismissRequested += OnCapsuleDismiss;
 			}
 			_mini.Show();
 		}
 		else
 		{
 			_mini?.Hide();
+			// Never strand the app with no window at all: if the stage was
+			// collapsed into the capsule, turning mini off brings it back.
+			if (!base.IsVisible)
+				RestoreFromCapsule();
 		}
+	}
+
+	// --- Mini-mode independence ------------------------------------------------
+	// The app lifetime is the default OnMainWindowClose with the stage as
+	// MainWindow, and the stage's Closed handler disposes the Player — so the
+	// stage must never actually close while the capsule is meant to live.
+	// Instead its close is cancelled and it hides; the Player (and its SMTC
+	// polling loop, which is window-independent) keeps running, and the
+	// capsule's frame loop drives Player.Tick() while the stage is hidden.
+
+	private bool _forceExit;
+
+	private WindowState _stateBeforeMinimise = WindowState.FullScreen;
+
+	/// <summary>Mini mode on AND the capsule actually on screen.</summary>
+	private bool MiniActive => _cfg.MiniOn && (_mini?.IsVisible ?? false);
+
+	private void OnStageClosing(object? sender, WindowClosingEventArgs e)
+	{
+		if (_forceExit || !MiniActive)
+			return;
+		e.Cancel = true;
+		DebugLog.Write("main window close intercepted -> collapse into capsule");
+		CollapseToCapsule();
+	}
+
+	private void OnStageWindowStateChanged()
+	{
+		if (base.WindowState != WindowState.Minimized)
+		{
+			_stateBeforeMinimise = base.WindowState;
+			return;
+		}
+		if (_forceExit || !MiniActive)
+			return;
+		DebugLog.Write("main window minimised with mini on -> collapse into capsule");
+		CollapseToCapsule();
+		// Undo the minimised state while hidden, so restore comes back as it was.
+		base.WindowState = _stateBeforeMinimise;
+	}
+
+	private void CollapseToCapsule()
+	{
+		Hide();
+		DebugLog.Write("main window hidden (capsule standalone)");
+	}
+
+	/// <summary>Bring the main window back from the capsule (capsule click, tray Show).</summary>
+	public void RestoreFromCapsule()
+	{
+		if (base.WindowState == WindowState.Minimized)
+			base.WindowState = _stateBeforeMinimise;
+		if (!base.IsVisible)
+			Show();
+		Activate();
+		DebugLog.Write("main window restored from capsule");
+	}
+
+	private void OnCapsuleDismiss()
+	{
+		if (!base.IsVisible)
+		{
+			// Capsule-only mode: dismissing the capsule is the way out.
+			DebugLog.Write("capsule dismissed while stage hidden -> exit app");
+			ExitApp();
+			return;
+		}
+		DebugLog.Write("capsule dismissed while stage visible -> mini off");
+		_mini?.Hide();
+		_cfg.MiniOn = false;
+		_cfg.Save();
+	}
+
+	/// <summary>The real quit: tray Quit, menu Quit, capsule dismiss in capsule-only mode.</summary>
+	public void ExitApp()
+	{
+		if (_forceExit)
+			return;
+		_forceExit = true;
+		DebugLog.Write("app exit (force)");
+		try { _mini?.Close(); }
+		catch { }
+		Close();
 	}
 
 	private ContextMenu BuildMenu()
@@ -653,7 +852,7 @@ public sealed class StageWindow : Window
 		};
 		menuItem15.Click += delegate
 		{
-			Close();
+			ExitApp();
 		};
 		contextMenu.Items.Add(menuItem15);
 		contextMenu.Opened += delegate
@@ -679,8 +878,7 @@ public sealed class StageWindow : Window
 			NativeMenuItem show = new NativeMenuItem("Show LyrAh");
 			show.Click += delegate
 			{
-				Show();
-				Activate();
+				RestoreFromCapsule();
 			};
 			menu.Add(show);
 			menu.Add(new NativeMenuItemSeparator());
@@ -737,7 +935,7 @@ public sealed class StageWindow : Window
 			NativeMenuItem quit = new NativeMenuItem("Quit LyrAh");
 			quit.Click += delegate
 			{
-				Close();
+				ExitApp();
 			};
 			menu.Add(quit);
 			_tray = new TrayIcon
@@ -748,8 +946,7 @@ public sealed class StageWindow : Window
 			};
 			_tray.Clicked += delegate
 			{
-				Show();
-				Activate();
+				RestoreFromCapsule();
 			};
 			if (Application.Current != null)
 			{
