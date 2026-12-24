@@ -262,7 +262,7 @@ internal static class Styles
 			{
 				Color = new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 225)
 			};
-			canvas.DrawBitmap(cover, new SKRect((w - num2) / 2f, (h - num3) / 2f, (w + num2) / 2f, (h + num3) / 2f), paint);
+			canvas.DrawImage(Covers.Of(cover), new SKRect((w - num2) / 2f, (h - num3) / 2f, (w + num2) / 2f, (h + num3) / 2f), paint);
 		}
 		using (SKPaint sKPaint = new SKPaint())
 		{
@@ -292,10 +292,7 @@ internal static class Styles
 	{
 		if (PaintBg)
 		{
-		canvas.DrawRect(new SKRect(0f, 0f, w, h), new SKPaint
-		{
-			Color = new SKColor(8, 8, 12)
-		});
+		canvas.DrawColor(new SKColor(8, 8, 12));
 		double num = 0.72 + 0.28 * Math.Sin(time * 0.8);
 		byte b = (byte)(120.0 * num * (0.55 + 0.45 * pulse) + 30.0);
 		Soft.Blob(canvas, new SKRect(w * 0.16f, h * 0.14f, w * 0.84f, h * 0.86f), player.Accent.WithAlpha(b), 130f);
@@ -416,10 +413,7 @@ internal static class Styles
 		float num = w * 0.08f;
 		if (PaintBg)
 		{
-		canvas.DrawRect(new SKRect(0f, 0f, w, h), new SKPaint
-		{
-			Color = new SKColor(244, 239, 230)
-		});
+		canvas.DrawColor(new SKColor(244, 239, 230));
 		using (SKPaint paint = new SKPaint
 		{
 			Color = color,
@@ -490,10 +484,7 @@ internal static class Styles
 		float margin = w * 0.07f;
 		if (PaintBg)
 		{
-		canvas2.DrawRect(new SKRect(0f, 0f, w, h), new SKPaint
-		{
-			Color = new SKColor(13, 17, 23)
-		});
+		canvas2.DrawColor(new SKColor(13, 17, 23));
 		SKColor[] array = new SKColor[3]
 		{
 			new SKColor(byte.MaxValue, 95, 86),

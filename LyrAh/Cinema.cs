@@ -181,7 +181,7 @@ internal static class Cinema
             canvas.Save();
             using (var clip = new SKPath()) { clip.AddCircle(0, 0, r); canvas.ClipPath(clip, SKClipOperation.Intersect, true); }
             using var p = new SKPaint { FilterQuality = SKFilterQuality.Low };
-            canvas.DrawBitmap(player.Cover, new SKRect(-dw / 2, -dh / 2, dw / 2, dh / 2), p);
+            canvas.DrawImage(Covers.Of(player.Cover), new SKRect(-dw / 2, -dh / 2, dw / 2, dh / 2), p);
             canvas.Restore();
         }
         else
@@ -356,7 +356,7 @@ internal static class Looks
     {
         try
         {
-            string disk = Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", file);
+            string disk = Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", file.Replace('/', Path.DirectorySeparatorChar));
             if (File.Exists(disk))
             {
                 var t = SKTypeface.FromFile(disk);
@@ -378,9 +378,9 @@ internal static class Looks
         return SKTypeface.FromFamilyName(familyFallback, style ?? SKFontStyle.Normal) ?? Glass.Heavy;
     }
 
-    public static readonly SKTypeface Display = Load("Inter.ttf", "Inter", SKFontStyle.Bold);
-    public static readonly SKTypeface Body = Load("Inter.ttf", "Inter", SKFontStyle.Normal);
-    public static readonly SKTypeface Serif = Load("SourceSerif.ttf", "Source Serif 4", SKFontStyle.Bold);
+    public static readonly SKTypeface Display = Load("Static/Inter-SemiBold.ttf", "Inter", SKFontStyle.Bold);
+    public static readonly SKTypeface Body = Load("Static/Inter-Medium.ttf", "Inter", SKFontStyle.Normal);
+    public static readonly SKTypeface Serif = Load("Static/LyrAhSerif-SemiBold.ttf", "Georgia", SKFontStyle.Bold);
     public static readonly SKTypeface Mono = Load("JetBrainsMono.ttf", "JetBrains Mono", SKFontStyle.Normal);
     public static readonly SKTypeface Condensed = Load("BarlowCondensed-Bold.ttf", "Barlow Condensed", SKFontStyle.Bold);
 }

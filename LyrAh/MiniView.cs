@@ -33,6 +33,11 @@ public sealed class MiniView : Control
 
     private void DrawSkia(SKCanvas canvas)
     {
+        lock (_player.FrameGate) DrawFrame(canvas);
+    }
+
+    private void DrawFrame(SKCanvas canvas)
+    {
         float w = (float)Bounds.Width, h = (float)Bounds.Height;
         canvas.Clear(SKColors.Transparent);
         float m = (float)CapsuleMargin;

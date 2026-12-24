@@ -63,20 +63,13 @@ internal static class Scenes
 
 	private static void Blob(SKCanvas canvas, float cx, float cy, float r, SKColor color)
 	{
-		using SKPaint paint = new SKPaint
-		{
-			Color = color,
-			MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, r * 0.55f)
-		};
-		canvas.DrawCircle(cx, cy, r * 0.5f, paint);
+		// a gradient, not a 300 px live blur
+		Glass.Light(canvas, cx, cy, r * 1.35f, color);
 	}
 
 	private static void Starfield(SKCanvas canvas, Player player, float w, float h, double time)
 	{
-		canvas.DrawRect(new SKRect(0f, 0f, w, h), new SKPaint
-		{
-			Color = new SKColor(3, 4, 12)
-		});
+		canvas.DrawColor(new SKColor(3, 4, 12));
 		Blob(canvas, w * (0.26f + 0.05f * (float)Math.Sin(time * 0.05)), h * 0.3f, Math.Min(w, h) * 0.55f, player.Accent.WithAlpha(40));
 		Blob(canvas, w * 0.8f, h * (0.66f + 0.05f * (float)Math.Cos(time * 0.04)), Math.Min(w, h) * 0.5f, player.Accent2.WithAlpha(34));
 		(float, float, float, float, float)[] stars = Stars;
@@ -102,10 +95,7 @@ internal static class Scenes
 
 	private static void Particles(SKCanvas canvas, Player player, float w, float h, double time)
 	{
-		canvas.DrawRect(new SKRect(0f, 0f, w, h), new SKPaint
-		{
-			Color = new SKColor(5, 5, 9)
-		});
+		canvas.DrawColor(new SKColor(5, 5, 9));
 		Blob(canvas, w * 0.5f, h * 0.85f, Math.Min(w, h) * 0.7f, player.Accent.WithAlpha(36));
 		for (int i = 0; i < Dust.Length; i++)
 		{
@@ -122,8 +112,7 @@ internal static class Scenes
 			byte alpha = (byte)(90.0 + 90.0 * Math.Abs(Math.Sin(time * 0.7 + (double)item4)));
 			using SKPaint paint = new SKPaint
 			{
-				Color = sKColor.WithAlpha(alpha),
-				MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, item3),
+				Color = sKColor.WithAlpha((byte)(alpha * 0.7)),
 				IsAntialias = true
 			};
 			canvas.DrawCircle(cx, cy, item3 * 1.7f, paint);
@@ -166,15 +155,12 @@ internal static class Scenes
 
 	private static void Nebula(SKCanvas canvas, Player player, float w, float h, double time)
 	{
-		canvas.DrawRect(new SKRect(0f, 0f, w, h), new SKPaint
-		{
-			Color = new SKColor(4, 3, 10)
-		});
+		canvas.DrawColor(new SKColor(4, 3, 10));
 		float num = Math.Min(w, h);
 		Blob(canvas, w * (0.3f + 0.07f * (float)Math.Sin(time * 0.06)), h * (0.34f + 0.06f * (float)Math.Cos(time * 0.05)), num * 0.85f, player.Accent.WithAlpha(66));
 		Blob(canvas, w * (0.72f + 0.06f * (float)Math.Cos(time * 0.045 + 3.0)), h * (0.6f + 0.07f * (float)Math.Sin(time * 0.055 + 1.0)), num * 0.75f, player.Accent2.WithAlpha(58));
 		Blob(canvas, w * 0.55f, h * (0.2f + 0.04f * (float)Math.Sin(time * 0.07)), num * 0.5f, Lerp(player.Accent, SKColors.White, 0.25).WithAlpha(36));
-		(float, float, float, float, float)[] subArray = Stars[..60];
+		var subArray = Stars.AsSpan(0, 60);
 		for (int i = 0; i < subArray.Length; i++)
 		{
 			(float, float, float, float, float) tuple = subArray[i];

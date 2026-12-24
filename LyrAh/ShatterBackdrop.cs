@@ -110,7 +110,7 @@ internal static class ShatterBackdrop
 			float num8 = (float)Math.Cos(time * 0.04 + num6 * 1.3) * h * 0.01f + (float)Math.Cos((double)j * 78.233) * h * 0.03f;
 			canvas.Save();
 			canvas.ClipPath(sKPath, SKClipOperation.Intersect, antialias: true);
-			canvas.DrawBitmap(cover, new SKRect(num4 + num7, num5 + num8, num4 + num7 + num2, num5 + num8 + num3), paint);
+			canvas.DrawImage(Covers.Of(cover), new SKRect(num4 + num7, num5 + num8, num4 + num7 + num2, num5 + num8 + num3), paint);
 			canvas.Restore();
 			canvas.DrawPath(sKPath, paint2);
 		}

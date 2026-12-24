@@ -13,8 +13,8 @@ namespace LyrAh;
 public static class RimRenderer
 {
     private static float _spin;
-    private static SKBitmap? _bloomBmp;
-    private static int _bloomW, _bloomH, _bloomKey;
+    private static SKImage? _mask;
+    private static (int W, int H, int Glow) _maskKey;
 
     public static void Draw(SKCanvas canvas, Player player, Config cfg, BeatEngine beat, RimState state, float w, float h)
     {
@@ -32,12 +32,12 @@ public static class RimRenderer
             state.LastWord = word;
             if (word >= 0) state.Pulse = Math.Max(state.Pulse, 0.55);
         }
-        state.Pulse *= 0.93;
+        state.Pulse *= Motion.Decay(0.93);
         double beatPulse = beat.Pulse;
         double target = playing
             ? Math.Clamp(0.34 + 0.26 * state.Pulse + 0.52 * beatPulse + 0.22 * beat.BassLevel + 0.14 * beat.FullLevel, 0.0, 1.12)
             : 0.24;
-        state.Level += (target - state.Level) * 0.09;
+        state.Level += (target - state.Level) * Motion.Ease(0.09);
         if (state.Level <= 0.02) return;
         float level = (float)Math.Clamp(state.Level, 0.0, 1.1);
 
@@ -45,63 +45,71 @@ public static class RimRenderer
         float m = Math.Min(w, h);
         float corner = m * 0.028f;
         float core = Math.Max(2.5f, (float)(m * 0.006f * cfg.RimThickness * (1.0 + beatPulse * 0.35)));
-        float glow = (float)(m * 0.06 * cfg.RimGlow * (0.75 + 0.45 * level));
 
         // slow drift so the colours feel alive even on a static cover
-        _spin = (_spin + (playing ? 0.08f + 0.25f * (float)beatPulse : 0.02f)) % 360f;
+        if (!Motion.Reduced)
+            _spin = (_spin + (playing ? 5f + 15f * (float)beatPulse : 1.2f) * Motion.Dt) % 2400f;
         SKColor top = Lift(e[0]), right = Lift(e[1]), bottom = Lift(e[2]), left = Lift(e[3]);
         var colors = new[] { right, bottom, bottom, left, left, top, top, right, right };
         var stops = new[] { 0f, 0.20f, 0.30f, 0.45f, 0.55f, 0.70f, 0.80f, 0.95f, 1f };
         var centre = new SKPoint(w / 2, h / 2);
-        SKShader Sweep() => SKShader.CreateSweepGradient(centre, colors, stops, SKShaderTileMode.Clamp, 0, 360,
+        using SKShader sweep = SKShader.CreateSweepGradient(centre, colors, stops, SKShaderTileMode.Clamp, 0, 360,
             SKMatrix.CreateRotationDegrees(_spin * 0.15f, centre.X, centre.Y));
 
-        var frame = new SKRoundRect(new SKRect(0, 0, w, h), corner, corner);
-
-        canvas.Save();
-        canvas.ClipRect(new SKRect(0, 0, w, h));
-        // Bloom at quarter resolution, blur capped. Full-res MaskFilter on a 1080p/4K
-        // stroke was the main reason Messages and the other glass styles felt stuck at ~10 fps.
-        int qw = Math.Max(8, (int)(w / 4f)), qh = Math.Max(8, (int)(h / 4f));
-        float qGlow = Soft.Cap(glow / 4f);
-        int spinQ = (int)_spin; // rebuild about once per degree
-        int colorKey = (top.Red << 24) ^ (right.Green << 16) ^ (bottom.Blue << 8) ^ left.Red;
-        int key = HashCode.Combine(qw, qh, spinQ, colorKey, (int)(glow * 4), (int)(core * 8));
-        if (_bloomBmp == null || _bloomW != qw || _bloomH != qh)
+        // Bloom: a colourless falloff mask baked once per size, tinted live by the sweep gradient.
+        // The blurred bloom itself used to be re-rendered on the CPU whenever the beat moved it.
+        SKImage? mask = Mask(w, h, (float)(m * 0.085 * cfg.RimGlow));
+        if (mask != null)
         {
-            _bloomBmp?.Dispose();
-            _bloomBmp = new SKBitmap(qw, qh, SKColorType.Rgba8888, SKAlphaType.Premul);
-            _bloomW = qw; _bloomH = qh;
-            _bloomKey = int.MinValue;
+            using SKShader falloff = mask.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp,
+                SKMatrix.CreateScale(w / mask.Width, h / mask.Height));
+            using SKShader tinted = SKShader.CreateCompose(sweep, falloff, SKBlendMode.DstIn);
+            using var p = new SKPaint { Shader = tinted, FilterQuality = SKFilterQuality.Low, IsDither = true,
+                Color = SKColors.White.WithAlpha((byte)Math.Clamp(235 * level, 0, 255)) };
+            // only the four edge bands carry light; leave the middle of a 4K frame alone
+            float band = Math.Min(m * 0.5f, (float)(m * 0.085 * cfg.RimGlow) * 1.9f);
+            canvas.DrawRect(new SKRect(0, 0, w, band), p);
+            canvas.DrawRect(new SKRect(0, h - band, w, h), p);
+            canvas.DrawRect(new SKRect(0, band, band, h - band), p);
+            canvas.DrawRect(new SKRect(w - band, band, w, h - band), p);
         }
-        if (_bloomKey != key)
-        {
-            _bloomKey = key;
-            using var qc = new SKCanvas(_bloomBmp);
-            qc.Clear(SKColors.Transparent);
-            qc.Scale(qw / w, qh / h);
-            // Bake at a fixed mid intensity; live brightness is applied when we blit.
-            using (var p = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = glow * 2.2f, Shader = Sweep(),
-                       Color = SKColors.White.WithAlpha(110),
-                       MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, qGlow) })
-                qc.DrawRoundRect(frame, p);
-            using (var p = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = glow * 0.9f, Shader = Sweep(),
-                       Color = SKColors.White.WithAlpha(190),
-                       MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Soft.Cap(glow * 0.22f / 4f)) })
-                qc.DrawRoundRect(frame, p);
-        }
-        using (var blit = new SKPaint { FilterQuality = SKFilterQuality.Low, Color = SKColors.White.WithAlpha((byte)Math.Clamp(255 * level, 0, 255)) })
-            canvas.DrawBitmap(_bloomBmp, new SKRect(0, 0, w, h), blit);
         // Crisp core at full resolution — no blur.
-        var inner = new SKRoundRect(SKRect.Inflate(new SKRect(0, 0, w, h), -core * 0.5f, -core * 0.5f), corner, corner);
-        using (var p = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = core, Shader = Sweep(),
+        using var inner = new SKRoundRect(SKRect.Inflate(new SKRect(0, 0, w, h), -core * 0.5f, -core * 0.5f), corner, corner);
+        using (var p = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = core, Shader = sweep,
                    Color = SKColors.White.WithAlpha((byte)Math.Clamp(255 * Math.Min(1f, level + 0.1f), 0, 255)) })
             canvas.DrawRoundRect(inner, p);
         if (beatPulse > 0.05)
             using (var p = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = core * 0.45f,
                        Color = SKColors.White.WithAlpha((byte)(120 * beatPulse * level)) })
                 canvas.DrawRoundRect(inner, p);
-        canvas.Restore();
+    }
+
+    /// <summary>Alpha falls smoothly from the screen edge inwards, with rounded inner corners and no visible seam.</summary>
+    private static SKImage? Mask(float w, float h, float glow)
+    {
+        int mw = Math.Clamp((int)(w / 8f), 16, 480), mh = Math.Clamp((int)(h / 8f), 16, 480);
+        var key = (mw, mh, (int)(glow * 2f));
+        if (_mask != null && _maskKey == key) return _mask;
+        using var bmp = new SKBitmap(new SKImageInfo(mw, mh, SKColorType.Rgba8888, SKAlphaType.Premul));
+        float sx = w / mw, sy = h / mh, r = glow * 1.6f;
+        var px = new SKColor[mw * mh];
+        for (int y = 0; y < mh; y++)
+        for (int x = 0; x < mw; x++)
+        {
+            float dx = Math.Min((x + 0.5f) * sx, w - (x + 0.5f) * sx), dy = Math.Min((y + 0.5f) * sy, h - (y + 0.5f) * sy);
+            // distance to the frame, rounded where two edges meet
+            float ix = Math.Max(0, r - dx), iy = Math.Max(0, r - dy);
+            float d = r - (float)Math.Sqrt(ix * ix + iy * iy);
+            float t = Math.Clamp(1f - d / (glow * 1.8f), 0f, 1f);
+            if (ix == 0 && iy == 0) t = Math.Clamp(1f - Math.Min(dx, dy) / (glow * 1.8f), 0f, 1f);
+            t = Math.Min(1f, t);
+            px[y * mw + x] = SKColors.White.WithAlpha((byte)(255f * t * t * t * 0.92f));
+        }
+        bmp.Pixels = px;
+        _mask?.Dispose();
+        _mask = SKImage.FromBitmap(bmp);
+        _maskKey = key;
+        return _mask;
     }
 
     /// <summary>Edge colours from album art can be muddy; keep the hue, lift saturation and lightness.</summary>

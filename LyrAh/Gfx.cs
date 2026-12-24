@@ -44,9 +44,11 @@ internal static class Gfx
 
 	public static readonly string[] FontFamilies = new string[8] { "Segoe UI", "Arial", "Georgia", "Trebuchet MS", "Verdana", "Tahoma", "Times New Roman", "Consolas" };
 
-	public static readonly SKTypeface Serif = SKTypeface.FromFamilyName("Georgia", SKFontStyle.Bold) ?? SKTypeface.Default;
+	// FromFamilyName never returns null: a missing family silently becomes the system default,
+	// so "Cascadia Code" could draw code in a proportional face. Both are bundled instead.
+	public static SKTypeface Serif => Looks.Serif;
 
-	public static readonly SKTypeface Mono = SKTypeface.FromFamilyName("Cascadia Code") ?? SKTypeface.FromFamilyName("Consolas") ?? SKTypeface.Default;
+	public static SKTypeface Mono => Looks.Mono;
 
 	public static readonly SKTypeface Emoji = SKTypeface.FromFamilyName("Segoe UI Emoji")
 		?? SKTypeface.FromFamilyName("Noto Color Emoji")
@@ -70,15 +72,7 @@ internal static class Gfx
 
 	public static float Measure(string text, SKTypeface face, float size) => Glyphs.Measure(text, face, size);
 
-	public static (float Ascent, float Descent) Metrics(SKTypeface face, float size)
-	{
-		using SKPaint sKPaint = new SKPaint
-		{
-			Typeface = face,
-			TextSize = size
-		};
-		return (Ascent: sKPaint.FontMetrics.Ascent, Descent: sKPaint.FontMetrics.Descent);
-	}
+	public static (float Ascent, float Descent) Metrics(SKTypeface face, float size) => Glyphs.Metrics(face, size);
 
 	public static void Text(SKCanvas canvas, string text, float x, float baseline, SKTypeface face, float size, SKColor color, SKPaint? extra = null)
 	{

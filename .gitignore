@@ -2,3 +2,8 @@ bin/
 obj/
 *.user
 .vs/
+
+# local settings and logs: may hold sign-in tokens
+lyrah_spotify.json
+lyricsapp_spotify.json
+lyrah-debug.log

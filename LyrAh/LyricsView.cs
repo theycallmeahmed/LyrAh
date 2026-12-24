@@ -62,25 +62,9 @@ public sealed class LyricsView : Control
 
 	private readonly bool _watermark;
 
-	private static float Measure(string text, SKTypeface face, float size)
-	{
-		using SKPaint sKPaint = new SKPaint
-		{
-			Typeface = face,
-			TextSize = size
-		};
-		return sKPaint.MeasureText(text);
-	}
+	private static float Measure(string text, SKTypeface face, float size) => Glyphs.Measure(text, face, size);
 
-	private static (float Ascent, float Descent) Metrics(SKTypeface face, float size)
-	{
-		using SKPaint sKPaint = new SKPaint
-		{
-			Typeface = face,
-			TextSize = size
-		};
-		return (Ascent: sKPaint.FontMetrics.Ascent, Descent: sKPaint.FontMetrics.Descent);
-	}
+	private static (float Ascent, float Descent) Metrics(SKTypeface face, float size) => Glyphs.Metrics(face, size);
 
 	public LyricsView(Player player, Func<string> style, Func<string> scene, Func<bool> rimOn, Config cfg, BeatEngine beat, RimState rimState, Func<string?>? toast = null, bool watermark = false)
 	{
@@ -157,6 +141,13 @@ public sealed class LyricsView : Control
 	}
 
 	private void DrawSkia(SKCanvas canvas)
+	{
+		// The compositor draws on its own thread; a track change on the UI thread must not swap the
+		// lyric list out from under a half-drawn frame.
+		lock (_player.FrameGate) DrawFrame(canvas);
+	}
+
+	private void DrawFrame(SKCanvas canvas)
 	{
 		float num = (float)base.Bounds.Width;
 		float num2 = (float)base.Bounds.Height;
@@ -329,45 +320,7 @@ public sealed class LyricsView : Control
 
 	private void DrawBackdrop(SKCanvas canvas, float w, float h)
 	{
-		double totalSeconds = _clock.Elapsed.TotalSeconds;
-		SKBitmap cover = _player.Cover;
-		SKBitmap prevCover = _player.PrevCover;
-		if (prevCover != null && _player.CoverFade < 1.0 && prevCover != cover)
-		{
-			SKImage? prev = Glass.FrostedCover(prevCover, w, h);
-			if (prev != null)
-			{
-				using SKPaint paint = new SKPaint { Color = new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 108), FilterQuality = SKFilterQuality.Low };
-				canvas.DrawImage(prev, new SKRect(0f, 0f, w, h), paint);
-			}
-		}
-		SKImage? frosted = Glass.FrostedCover(cover, w, h);
-		if (frosted != null)
-		{
-			double num4 = 1.05 + 0.045 * (0.5 + 0.5 * Math.Sin(totalSeconds * 0.11));
-			float zoom = (float)num4;
-			float num8 = (float)Math.Sin(totalSeconds * 0.07) * w * 0.012f;
-			float num9 = (float)Math.Cos(totalSeconds * 0.09) * h * 0.012f;
-			byte a = (byte)(220.0 * ((prevCover == null || prevCover == cover) ? 1.0 : _player.CoverFade));
-			using SKPaint paint2 = new SKPaint { Color = new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, a), FilterQuality = SKFilterQuality.Low };
-			canvas.DrawImage(frosted, new SKRect(w / 2f - w * zoom / 2f + num8, h / 2f - h * zoom / 2f + num9, w / 2f + w * zoom / 2f + num8, h / 2f + h * zoom / 2f + num9), paint2);
-		}
-		Materials.Atmosphere(canvas, w, h, 18);
-		float r1 = Math.Min(w, h) * 0.52f;
-		Soft.Blob(canvas, SKRect.Create(w * (0.24f + 0.1f * (float)Math.Sin(totalSeconds * 0.13)) - r1 / 2f, h * (0.26f + 0.08f * (float)Math.Cos(totalSeconds * 0.1)) - r1 / 2f, r1, r1), _player.Accent.WithAlpha(64), 80);
-		float r2 = Math.Min(w, h) * 0.46f;
-		Soft.Blob(canvas, SKRect.Create(w * (0.78f + 0.09f * (float)Math.Cos(totalSeconds * 0.09 + 2.0)) - r2 / 2f, h * (0.72f + 0.09f * (float)Math.Sin(totalSeconds * 0.12 + 1.0)) - r2 / 2f, r2, r2), _player.Accent2.WithAlpha(54), 80);
-		using (SKPaint paint3 = new SKPaint { Color = new SKColor(0, 0, 0, 148) })
-			canvas.DrawRect(new SKRect(0f, 0f, w, h), paint3);
-		using (SKPaint sKPaint = new SKPaint())
-		{
-			sKPaint.Shader = SKShader.CreateRadialGradient(new SKPoint(w / 2f, h / 2f), Math.Max(w, h) * 0.72f, new SKColor[2]
-			{
-				new SKColor(0, 0, 0, 0),
-				new SKColor(0, 0, 0, 96)
-			}, SKShaderTileMode.Clamp);
-			canvas.DrawRect(new SKRect(0f, 0f, w, h), sKPaint);
-		}
+		Glass.Wallpaper(canvas, _player, w, h, _clock.Elapsed.TotalSeconds, 0.52f);
 	}
 
 	private void DrawConstellation(SKCanvas canvas, float w, float h)
