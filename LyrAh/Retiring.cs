@@ -7,65 +7,6 @@ namespace LyrAh;
 
 internal static partial class Styles
 {
-	private static void Web(SKCanvas canvas, Player player, float w, float h)
-	{
-		float num = w / 2f;
-		float num2 = h / 2f;
-		float num3 = Math.Min(w, h) * 0.44f;
-		using (SKPaint paint = new SKPaint
-		{
-			Color = new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 52),
-			StrokeWidth = 1.2f,
-			Style = SKPaintStyle.Stroke,
-			IsAntialias = true
-		})
-		{
-			for (int i = 0; i < 8; i++)
-			{
-				double num4 = (double)i * Math.PI / 4.0;
-				canvas.DrawLine(num, num2, num + (float)Math.Cos(num4) * num3, num2 + (float)Math.Sin(num4) * num3, paint);
-			}
-			float[] array = new float[3] { 0.36f, 0.68f, 1f };
-			foreach (float num5 in array)
-			{
-				using SKPath sKPath = new SKPath();
-				for (int k = 0; k <= 8; k++)
-				{
-					double num6 = (double)k * Math.PI / 4.0 + 0.39;
-					float num7 = 1f - 0.16f * ((k % 2 == 0) ? 1f : 0.4f);
-					float x = num + (float)Math.Cos(num6) * num3 * num5 * num7;
-					float y = num2 + (float)Math.Sin(num6) * num3 * num5 * num7;
-					if (k == 0)
-					{
-						sKPath.MoveTo(x, y);
-					}
-					else
-					{
-						sKPath.LineTo(x, y);
-					}
-				}
-				canvas.DrawPath(sKPath, paint);
-			}
-		}
-		List<LyricLine> lines = player.Lines;
-		int idx = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		List<WordSpan> list = Spans(player, idx);
-		double position = player.Position;
-		for (int l = 0; l < list.Count; l++)
-		{
-			double num8 = (double)l * 0.92;
-			float num9 = 44f + (float)l * (num3 - 60f) / (float)Math.Max(list.Count, 1);
-			float num10 = num + (float)Math.Cos(num8) * num9;
-			float num11 = num2 + (float)Math.Sin(num8) * num9;
-			double num12 = Gfx.Prog(list[l], position);
-			float num13 = Gfx.Measure(list[l].Text, Gfx.Bold, 31f);
-			(float Ascent, float Descent) tuple = Gfx.Metrics(Gfx.Bold, 31f);
-			float item = tuple.Ascent;
-			float item2 = tuple.Descent;
-			SKColor color = ((num12 >= 1.0) ? SKColors.White : ((num12 > 0.0) ? player.Accent : new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 96)));
-			Gfx.Text(canvas, list[l].Text, num10 - num13 / 2f, num11 - (item + item2) / 2f, Gfx.Bold, 31f, color);
-		}
-	}
 	private static void OldFisheye(SKCanvas canvas, Player player, float w, float h, bool icons)
 	{
 		List<LyricLine> lines = player.Lines;
