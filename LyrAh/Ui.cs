@@ -13,6 +13,30 @@ internal static class Ui
 {
     public static IBrush Brush(string key) => (IBrush)Application.Current!.FindResource(key)!;
 
+    public static readonly IBrush Window = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromRgb(22, 22, 20)),
+        Side = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromRgb(16, 16, 15));
+
+    private static SkiaSharp.SKColor _accent;
+
+    /// <summary>The accent is the cover that is playing. A cover without colour gives a neutral one; no song gives LyrAh's green.</summary>
+    public static void Follow(Player player)
+    {
+        SkiaSharp.SKColor c = new(54, 179, 126);
+        if (player.Snapshot != null)
+        {
+            player.Accent.ToHsl(out _, out float s, out _);
+            c = s < 12 ? new SkiaSharp.SKColor(214, 210, 202) : Glass.Tone(player.Accent, 72, 66);
+        }
+        if (c == _accent) return;
+        _accent = c;
+        // these brushes are shared, so everything already on screen follows
+        Color main = Color.FromRgb(c.Red, c.Green, c.Blue), lift = Color.FromRgb(Up(c.Red), Up(c.Green), Up(c.Blue));
+        Set("Accent", main); Set("SliderTrackValueFill", main);
+        Set("AccentHover", lift); Set("SliderTrackValueFillPointerOver", lift); Set("SliderTrackValueFillPressed", lift);
+        static byte Up(byte v) => (byte)(v + (255 - v) / 5);
+        static void Set(string key, Color color) { if (Brush(key) is SolidColorBrush b) b.Color = color; }
+    }
+
     public static TextBlock Text(string text, string role = "") =>
         role.Length > 0 ? new TextBlock { Text = text, Classes = { role } } : new TextBlock { Text = text };
 
@@ -49,18 +73,20 @@ internal static class Ui
         return t;
     }
 
-    public static ComboBox Combo(string[] items, string current, Action<string> apply)
+    public static ComboBox Combo(string name, string[] items, string current, Action<string> apply)
     {
         var combo = new ComboBox { ItemsSource = items, SelectedItem = current, Width = 200 };
+        Avalonia.Automation.AutomationProperties.SetName(combo, name);
         combo.SelectionChanged += (_, _) => { if (combo.SelectedItem is string s) apply(s); };
         return combo;
     }
 
     /// <summary>A slider with its value beside it, so a setting can be put back exactly.</summary>
-    public static Control Slide(double min, double max, double value, Action<double> apply, Action save)
+    public static Control Slide(string name, double min, double max, double value, Action<double> apply, Action save)
     {
         var label = new TextBlock { Width = 44, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("Ink2"), Text = $"{value * 100:0}%" };
         var slider = new Slider { Minimum = min, Maximum = max, Value = value, Width = 152, Margin = new Thickness(0, -8), VerticalAlignment = VerticalAlignment.Center };
+        Avalonia.Automation.AutomationProperties.SetName(slider, name);
         // apply while dragging, write the file once the hand comes off
         var settle = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         settle.Tick += (_, _) => { settle.Stop(); save(); };
@@ -75,7 +101,8 @@ internal static class Ui
         return new StackPanel { Orientation = Orientation.Horizontal, Children = { slider, label } };
     }
 
-    public static Border Card(params Control[] rows)
+    /// <summary>Rows that belong together, parted by hairlines.</summary>
+    public static StackPanel Rows(params Control[] rows)
     {
         var stack = new StackPanel();
         for (int i = 0; i < rows.Length; i++)
@@ -83,10 +110,10 @@ internal static class Ui
             if (i > 0) stack.Children.Add(new Border { Classes = { "separator" } });
             stack.Children.Add(rows[i]);
         }
-        return new Border { Classes = { "card" }, Child = stack };
+        return stack;
     }
 
-    public static Grid Row(string label, Control control, string? hint = null, double pad = 16)
+    public static Grid Row(string label, Control control, string? hint = null, double pad = 0)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(pad, 8), MinHeight = 40 };
         var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Margin = new Thickness(0, 0, 16, 0) };

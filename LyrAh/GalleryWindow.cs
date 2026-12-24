@@ -16,7 +16,10 @@ namespace LyrAh;
 /// <summary>The style gallery: every style as a picture on the left, the chosen one live on the right.</summary>
 public sealed class GalleryWindow : Window
 {
-	private static readonly string[] Swatches = { "#FFFFFF", "#FFD60A", "#FF9F0A", "#FF453A", "#FF6482", "#64D2FF", "#30D158", "#BF5AF2" };
+	private static readonly (string Name, string Hex)[] Swatches =
+	{
+		("white", "#FFFFFF"), ("yellow", "#FFD60A"), ("orange", "#FF9F0A"), ("red", "#FF453A"), ("pink", "#FF6482"), ("blue", "#64D2FF"), ("green", "#30D158"), ("purple", "#BF5AF2")
+	};
 	private static readonly Dictionary<string, Bitmap?> Thumbs = new();
 
 	private readonly StageWindow _stage;
@@ -24,7 +27,7 @@ public sealed class GalleryWindow : Window
 	private readonly TextBlock _name = Ui.Text("", "display");
 	private readonly TextBlock _about = new() { FontSize = 15, Foreground = Ui.Brush("Ink2"), TextTrimming = TextTrimming.CharacterEllipsis };
 	private readonly Button _pin = new(), _select = new() { Classes = { "primary" }, MinWidth = 120 };
-	private readonly StackPanel _list = new() { Margin = new Thickness(20, 4, 12, 24) };
+	private readonly StackPanel _list = new() { Margin = new Thickness(20, 0, 12, 24) };
 	private readonly List<(string Id, Button Tile)> _tiles = new();
 	private string _id;
 
@@ -42,7 +45,7 @@ public sealed class GalleryWindow : Window
 		WindowStartupLocation = WindowStartupLocation.CenterScreen;
 		ExtendClientAreaToDecorationsHint = true;
 		ExtendClientAreaTitleBarHeightHint = 44;
-		Background = new SolidColorBrush(Color.FromRgb(12, 11, 18));
+		Background = Ui.Window;
 
 		Player? sample = null;
 		var preview = new LyricsView(player, () => _id, () => stage.CurrentScene, () => false, cfg, beat, new RimState());
@@ -55,12 +58,12 @@ public sealed class GalleryWindow : Window
 
 		// left: every style
 		var heading = Ui.Text("Styles", "title");
-		heading.Margin = new Thickness(24, 40, 0, 0);
+		heading.Margin = new Thickness(24, 40, 0, 16);
 		DockPanel.SetDock(heading, Dock.Top);
 		var scroll = new ScrollViewer { Content = _list, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
 		var side = new Border
 		{
-			Width = 372, Background = new SolidColorBrush(Color.FromArgb(96, 8, 7, 13)), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(0, 0, 1, 0),
+			Width = 372, Background = Ui.Side,
 			Child = new DockPanel { Children = { heading, scroll } }
 		};
 		DockPanel.SetDock(side, Dock.Left);
@@ -91,7 +94,7 @@ public sealed class GalleryWindow : Window
 		DockPanel.SetDock(tools, Dock.Top);
 		DockPanel.SetDock(foot, Dock.Bottom);
 		var main = new DockPanel { Margin = new Thickness(32, 44, 32, 28), Children = { tools, foot, stagePane } };
-		Content = new Panel { Children = { new AuroraBackdrop(player), new DockPanel { Children = { side, main } } } };
+		Content = new DockPanel { Children = { side, main } };
 
 		AddHandler(KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 		Opened += delegate
@@ -145,7 +148,7 @@ public sealed class GalleryWindow : Window
 		void Section(string title, IEnumerable<Catalogue.Entry> entries)
 		{
 			var head = Ui.Text(title, "section");
-			head.Margin = new Thickness(4, 18, 0, 8);
+			head.Margin = new Thickness(4, _list.Children.Count == 0 ? 0 : 28, 0, 8);
 			_list.Children.Add(head);
 			var grid = new UniformGrid { Columns = 2 };
 			foreach (var e in entries)
@@ -174,7 +177,7 @@ public sealed class GalleryWindow : Window
 	}
 
 	/// <summary>Stills of each style, rendered ahead of time by the same drawing code.</summary>
-	private static Bitmap? Thumb(string id)
+	internal static Bitmap? Thumb(string id)
 	{
 		if (Thumbs.TryGetValue(id, out var hit)) return hit;
 		Bitmap? img = null;
@@ -199,7 +202,9 @@ public sealed class GalleryWindow : Window
 		var e = Catalogue.All.First(x => x.Id == _id);
 		_name.Text = e.Name;
 		_about.Text = e.About;
-		_select.Content = _id == _stage.CurrentStyle ? "In use" : "Use style";
+		bool current = _id == _stage.CurrentStyle;
+		_select.Content = current ? "In use" : "Use style";
+		_select.Classes.Set("primary", !current);
 		bool pinned = Pins().Contains(_id);
 		_pin.Content = new StackPanel
 		{
@@ -259,7 +264,7 @@ public sealed class GalleryWindow : Window
 			p.Children.Add(Ui.Option($"Display {i + 1}   {all[i].Bounds.Width} × {all[i].Bounds.Height}", i == _stage.CurrentScreenIndex, () => { _stage.MoveToScreen(n); again(); }));
 		}
 		p.Children.Add(new Border { Classes = { "separator" }, Margin = new Thickness(10, 6) });
-		p.Children.Add(Ui.Row("Ambient rim", Ui.Switch(_stage.RimOnState, _stage.ApplyRim, "Ambient rim"), null, 10));
+		p.Children.Add(Ui.Row("Rim light", Ui.Switch(_stage.RimOnState, _stage.ApplyRim, "Rim light"), null, 10));
 		p.Children.Add(Ui.Row("Keep the screen awake", Ui.Switch(_cfg.KeepAwake, v => { _cfg.KeepAwake = v; _cfg.Save(); }, "Keep the screen awake"), "Only while music is playing", 10));
 		return p;
 	}
@@ -286,14 +291,14 @@ public sealed class GalleryWindow : Window
 		Control Colour(string label, Func<string> get, Action<string> set)
 		{
 			var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-			foreach (string hex in Swatches)
+			foreach (var (colour, hex) in Swatches)
 			{
 				bool on = !_cfg.MatchCover && get() == hex;
-				var dot = new Button { Classes = { "swatch" }, Background = new SolidColorBrush(Color.Parse(hex)), Content = on ? Ui.Icon(Ui.Check, new SolidColorBrush(Color.FromRgb(16, 14, 24)), false, 13) : null };
+				var dot = new Button { Classes = { "swatch" }, Background = new SolidColorBrush(Color.Parse(hex)), Content = on ? Ui.Icon(Ui.Check, new SolidColorBrush(Color.FromRgb(22, 22, 20)), false, 13) : null };
 				// keep the swatch its own colour under the pointer
 				dot.Resources["Fill3"] = dot.Background;
 				dot.Click += delegate { set(hex); _cfg.MatchCover = false; Apply(); };
-				Avalonia.Automation.AutomationProperties.SetName(dot, label + " " + hex);
+				Avalonia.Automation.AutomationProperties.SetName(dot, label + ", " + colour);
 				row.Children.Add(dot);
 			}
 			return new StackPanel { Spacing = 8, Margin = new Thickness(10, 8), Children = { Ui.Text(label, "secondary"), row } };

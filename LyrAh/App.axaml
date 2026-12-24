@@ -4,39 +4,40 @@
              Name="LyrAh"
              RequestedThemeVariant="Dark">
   <!--
-    One design system for every LyrAh window.
-    Type: Inter, 13 body / 12 supporting / 15 emphasis / 28 title. Grid: 4. Radii: 10 control, 16 card, 20 panel.
-    One accent (violet). Everything else is white at a fixed set of opacities.
+    One design system for every LyrAh window, taken from the logo: ink, bone and headphone green.
+    The surfaces are neutral so that the album cover is the only colour in the room.
+    Accent follows the cover that is playing (Ui.Follow) and falls back to the green. It marks
+    selection, focus and "on", nothing else. The main button is bone.
+    Type: Inter. 12 supporting, 13 body, 15 lead, 20 window title, 28 style name. Grid: 4.
+    Radii: 6 key, 8 row, 10 control, 14 popover.
   -->
   <Application.Resources>
     <FontFamily x:Key="LyrAhText">avares://LyrAh/Assets/Fonts/Static#Inter, Segoe UI Variable Text, Segoe UI</FontFamily>
-    <Color x:Key="AccentColor">#8B7CFF</Color>
-    <SolidColorBrush x:Key="Accent" Color="#8B7CFF" />
-    <SolidColorBrush x:Key="AccentHover" Color="#9C8FFF" />
-    <SolidColorBrush x:Key="AccentPressed" Color="#7567E6" />
-    <SolidColorBrush x:Key="Ink" Color="#F4F3FA" />
-    <SolidColorBrush x:Key="Ink2" Color="#A8F4F3FA" />
-    <SolidColorBrush x:Key="Ink3" Color="#7DF4F3FA" />
+    <SolidColorBrush x:Key="Accent" Color="#36B37E" />
+    <SolidColorBrush x:Key="AccentHover" Color="#4CC591" />
+    <SolidColorBrush x:Key="Ink" Color="#F1EEE6" />
+    <SolidColorBrush x:Key="Ink2" Color="#B3F1EEE6" />
+    <SolidColorBrush x:Key="Ink3" Color="#8CF1EEE6" />
     <SolidColorBrush x:Key="Fill1" Color="#0DFFFFFF" />
     <SolidColorBrush x:Key="Fill2" Color="#17FFFFFF" />
     <SolidColorBrush x:Key="Fill3" Color="#24FFFFFF" />
     <SolidColorBrush x:Key="Line" Color="#12FFFFFF" />
-    <SolidColorBrush x:Key="Surface" Color="#F51D1B28" />
+    <SolidColorBrush x:Key="Surface" Color="#FF242422" />
     <SolidColorBrush x:Key="SurfaceLine" Color="#1FFFFFFF" />
 
     <CornerRadius x:Key="ControlCornerRadius">10</CornerRadius>
     <CornerRadius x:Key="OverlayCornerRadius">14</CornerRadius>
 
     <!-- menus -->
-    <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#F51D1B28" />
+    <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#FF242422" />
     <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#1FFFFFFF" />
     <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#1AFFFFFF" />
     <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#26FFFFFF" />
-    <SolidColorBrush x:Key="MenuFlyoutItemForeground" Color="#F4F3FA" />
+    <SolidColorBrush x:Key="MenuFlyoutItemForeground" Color="#F1EEE6" />
     <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForeground" Color="#7DF4F3FA" />
-    <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForegroundPointerOver" Color="#A8F4F3FA" />
-    <SolidColorBrush x:Key="MenuFlyoutSubItemChevron" Color="#7DF4F3FA" />
+    <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForeground" Color="#8CF1EEE6" />
+    <SolidColorBrush x:Key="MenuFlyoutItemKeyboardAcceleratorTextForegroundPointerOver" Color="#B3F1EEE6" />
+    <SolidColorBrush x:Key="MenuFlyoutSubItemChevron" Color="#8CF1EEE6" />
 
     <!-- drop-downs -->
     <SolidColorBrush x:Key="ComboBoxBackground" Color="#17FFFFFF" />
@@ -46,14 +47,14 @@
     <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#00FFFFFF" />
     <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#00FFFFFF" />
     <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#00FFFFFF" />
-    <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#FF1D1B28" />
+    <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#FF242422" />
     <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#1FFFFFFF" />
-    <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="#A8F4F3FA" />
+    <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="#B3F1EEE6" />
     <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#1AFFFFFF" />
     <SolidColorBrush x:Key="ComboBoxItemBackgroundPressed" Color="#26FFFFFF" />
-    <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#3D8B7CFF" />
-    <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#528B7CFF" />
-    <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPressed" Color="#528B7CFF" />
+    <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#2EFFFFFF" />
+    <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPressed" Color="#2EFFFFFF" />
     <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="#FFFFFF" />
     <SolidColorBrush x:Key="ComboBoxItemForegroundSelectedPointerOver" Color="#FFFFFF" />
 
@@ -61,20 +62,20 @@
     <SolidColorBrush x:Key="SliderTrackFill" Color="#24FFFFFF" />
     <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#2EFFFFFF" />
     <SolidColorBrush x:Key="SliderTrackFillPressed" Color="#2EFFFFFF" />
-    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#8B7CFF" />
-    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#9C8FFF" />
-    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#9C8FFF" />
+    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#36B37E" />
+    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#4CC591" />
+    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#4CC591" />
     <SolidColorBrush x:Key="SliderThumbBackground" Color="#FFFFFF" />
     <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#E6E2FF" />
+    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#D9D6CE" />
 
   </Application.Resources>
 
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" Accent="#8B7CFF" AltHigh="#0E0D14" RegionColor="#0E0D14"
-                               BaseHigh="#FFFFFFFF" ChromeMediumLow="#1D1B28" ChromeLow="#14121C" />
+        <ColorPaletteResources x:Key="Dark" Accent="#36B37E" AltHigh="#161614" RegionColor="#161614"
+                               BaseHigh="#FFFFFFFF" ChromeMediumLow="#242422" ChromeLow="#1C1C1A" />
       </FluentTheme.Palettes>
     </FluentTheme>
 
@@ -100,10 +101,9 @@
       <Setter Property="LetterSpacing" Value="-0.3" />
     </Style>
     <Style Selector="TextBlock.section">
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="15" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource Ink2}" />
-      <Setter Property="Margin" Value="4,24,0,8" />
+      <Setter Property="Margin" Value="0,36,0,4" />
     </Style>
     <Style Selector="TextBlock.secondary">
       <Setter Property="FontSize" Value="12" />
@@ -112,17 +112,10 @@
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <!-- cards -->
-    <Style Selector="Border.card">
-      <Setter Property="Background" Value="{StaticResource Fill1}" />
-      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="16" />
-    </Style>
     <Style Selector="Border.separator">
       <Setter Property="Height" Value="1" />
       <Setter Property="Background" Value="{StaticResource Line}" />
-      <Setter Property="Margin" Value="16,0" />
+      <Setter Property="Margin" Value="0" />
     </Style>
 
     <!-- focus: the same ring on every control -->
@@ -172,9 +165,9 @@
     </Style>
     <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.4" /></Style>
 
-    <Style Selector="Button.primary"><Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="Foreground" Value="#0F0C1F" /></Style>
-    <Style Selector="Button.primary:pointerover"><Setter Property="Background" Value="{StaticResource AccentHover}" /></Style>
-    <Style Selector="Button.primary:pressed"><Setter Property="Background" Value="{StaticResource AccentPressed}" /></Style>
+    <Style Selector="Button.primary"><Setter Property="Background" Value="{StaticResource Ink}" /><Setter Property="Foreground" Value="#161614" /></Style>
+    <Style Selector="Button.primary:pointerover"><Setter Property="Background" Value="White" /></Style>
+    <Style Selector="Button.primary:pressed"><Setter Property="Background" Value="#D9D6CE" /></Style>
 
     <Style Selector="Button.quiet">
       <Setter Property="Background" Value="#00FFFFFF" />
@@ -238,7 +231,7 @@
             <Border.Transitions>
               <Transitions><BrushTransition Property="Background" Duration="0:0:0.18" /></Transitions>
             </Border.Transitions>
-            <Border Name="Knob" Width="20" Height="20" CornerRadius="10" Background="White" HorizontalAlignment="Left" Margin="3,0"
+            <Border Name="Knob" Width="20" Height="20" CornerRadius="10" HorizontalAlignment="Left" Margin="3,0"
                     BoxShadow="0 1 3 0 #59000000" RenderTransform="translateX(0px)">
               <Border.Transitions>
                 <Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut" /></Transitions>
@@ -248,10 +241,11 @@
         </ControlTemplate>
       </Setter>
     </Style>
+    <Style Selector="ToggleButton.switch /template/ Border#Knob"><Setter Property="Background" Value="{StaticResource Ink}" /></Style>
     <Style Selector="ToggleButton.switch:pointerover /template/ Border#Track"><Setter Property="Background" Value="#40FFFFFF" /></Style>
     <Style Selector="ToggleButton.switch:checked /template/ Border#Track"><Setter Property="Background" Value="{StaticResource Accent}" /></Style>
     <Style Selector="ToggleButton.switch:checked:pointerover /template/ Border#Track"><Setter Property="Background" Value="{StaticResource AccentHover}" /></Style>
-    <Style Selector="ToggleButton.switch:checked /template/ Border#Knob"><Setter Property="RenderTransform" Value="translateX(18px)" /></Style>
+    <Style Selector="ToggleButton.switch:checked /template/ Border#Knob"><Setter Property="RenderTransform" Value="translateX(18px)" /><Setter Property="Background" Value="#161614" /></Style>
 
     <!-- drop-downs, menus, popovers -->
     <Style Selector="ComboBox">
@@ -294,7 +288,7 @@
       <Setter Property="Background" Value="{StaticResource Surface}" />
       <Setter Property="BorderBrush" Value="{StaticResource SurfaceLine}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="CornerRadius" Value="14" />
       <Setter Property="Padding" Value="8" />
       <Setter Property="MinWidth" Value="260" />
     </Style>

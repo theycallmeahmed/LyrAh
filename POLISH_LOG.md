@@ -43,7 +43,7 @@ Frame times come from an off-screen CPU renderer on Linux. They compare one buil
 
 | Defect | Status |
 |---|---|
-| Windows used Segoe, Inter and stock Fluent greys side by side | Fixed. One system in `App.axaml`: Inter, a 4-unit grid, three radii, one accent, and the same hover, press and focus states on every control. |
+| Windows used Segoe, Inter and stock Fluent greys side by side | Fixed. One system in `App.axaml`: Inter, a 4-unit grid, one set of radii, one accent, and the same hover, press and focus states on every control. |
 | Gallery: 71 page dots, a cramped strip of flat coloured buttons, preview hidden behind a panel | Rebuilt. Real pictures of every style in groups, large live preview, options in popovers, arrow keys. |
 | Gallery preview was blank until a song played | Fixed. It plays a sample song. |
 | Pinning a style had no visible effect beyond a star | Fixed. Pinned styles are listed first. |
@@ -58,6 +58,20 @@ Frame times come from an off-screen CPU renderer on Linux. They compare one buil
 | Lock-screen buttons had no hover or press state | Fixed. |
 | Rim window (`RimWindow`, `RimView`) is not used anywhere | Left alone, flagged. |
 
+### Second pass, against two design skills
+
+Reviewed with Impeccable (critique, polish, clarify and the craft floor) and Anthropic's frontend-design. Impeccable's detector only reads web code, so its checklists were applied by hand to screenshots of the app.
+
+| Finding | Change |
+|---|---|
+| Violet accent and drifting glow behind every window: a stock look unrelated to LyrAh | Ink, bone and green from the logo. The accent now comes from the playing cover, and marks only selection, focus and "on". |
+| Settings was a stack of identical rounded cards | Plain rows under headings, parted by hairlines. |
+| Settings offered every style in one long drop-down | A picture of the current style and a "Change style" button. |
+| "In use" looked like the main action | It is a plain button. The bone button appears only when there is something to apply. |
+| Welcome screen was a logo and a numbered list, and "Sit back" is not a step | Opens with moving lyrics, then one paragraph and one button. |
+| One feature had two names, "Ambient rim" and "Rim light" | "Rim light" everywhere. |
+| Screen readers heard colour codes and unnamed sliders | Swatches, sliders and drop-downs have real names. |
+
 ## Phase 4: empty and error states
 
 | Defect | Status |
@@ -70,7 +84,7 @@ Frame times come from an off-screen CPU renderer on Linux. They compare one buil
 
 ## Phase 5: styles
 
-71 in 1.4.3, 20 removed, 5 added: **56 now**. Each one is its own commit. A saved or pinned style that was removed opens its closest relative.
+71 in 1.4.3, 20 removed, 4 added: **55 now**. Each one is its own commit. A saved or pinned style that was removed opens its closest relative.
 
 ### Removed
 
@@ -102,14 +116,15 @@ Frame times come from an off-screen CPU renderer on Linux. They compare one buil
 | Style | What it is |
 |---|---|
 | Colour Block | One flat colour from the cover, one shape that moves on each line, very large type. |
-| Tiles | The song as a dashboard: line, cover, song, next line, time left, clock. |
 | Flow | The whole song scrolling past, large, going out of focus with distance. |
 | Radio Dial | Words slide along a tuning scale under a fixed needle. Urdu and Arabic songs run right to left. |
 | Museum Wall | The cover framed and lit in a gallery, the lyric on the wall beside it. |
 
+A fifth, Tiles, was built and then dropped before release: the second design pass found it to be a stock dashboard grid.
+
 ## Phase 6: final sweep
 
-All 56 styles were rendered and looked at in 1280×720, 1024×768 with very long lines, and 2560×1080 at the largest text size. Eight were also checked at 4K.
+Every style was rendered and looked at in 1280×720, 1024×768 with very long lines, and 2560×1080 at the largest text size. Eight were also checked at 4K.
 
 | Defect | Status |
 |---|---|
@@ -135,7 +150,7 @@ Time to draw one frame, software rendering on a 4-core test machine, median ms. 
 
 ### Left for the owner
 
-- `README.md` and the website both say 71 styles. There are 56 now. Neither was edited.
+- `README.md` and the website both say 71 styles. There are 55 now. Neither was edited.
 - The Spotify sign-in (`Spotify.cs`) is not used by any screen in 1.4.3. Its code and callback address are untouched.
 - `RimWindow` and `RimView` are not used anywhere.
 - No Windows screen was available for this work, so nothing here has been seen running on Windows.

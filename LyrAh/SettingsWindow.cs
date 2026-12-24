@@ -9,7 +9,7 @@ using Avalonia.Media;
 
 namespace LyrAh;
 
-/// <summary>Settings: grouped rows over slow light in the colours of the current cover.</summary>
+/// <summary>Settings: grouped rows. Every change applies at once, on the stage behind.</summary>
 public sealed class SettingsWindow : Window
 {
     public SettingsWindow(StageWindow stage, Config cfg)
@@ -23,60 +23,71 @@ public sealed class SettingsWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ExtendClientAreaToDecorationsHint = true;
         ExtendClientAreaTitleBarHeightHint = 40;
-        Background = new SolidColorBrush(Color.FromRgb(12, 11, 18));
+        Background = Ui.Window;
 
-        var body = new StackPanel { Margin = new Thickness(24, 44, 24, 24) };
-        body.Children.Add(Ui.Text("Settings", "display"));
+        var body = new StackPanel { Margin = new Thickness(32, 40, 32, 32) };
+        body.Children.Add(Ui.Text("Settings", "title"));
 
         body.Children.Add(Ui.Text("Appearance", "section"));
-        body.Children.Add(Ui.Card(
-            Ui.Row("Style", Ui.Combo(Catalogue.All.Select(s => s.Name).ToArray(),
-                Catalogue.All.First(s => s.Id == stage.CurrentStyle).Name,
-                name => stage.ApplyStyle(Catalogue.All.First(s => s.Name == name).Id))),
-            Ui.Row("Font", Ui.Combo(Gfx.FontFamilies, stage.CurrentFont, stage.ApplyFont)),
-            Ui.Row("Background", Ui.Combo(Scenes.All.Select(s => s.Name).ToArray(),
+        body.Children.Add(Ui.Rows(
+            StyleRow(stage),
+            Ui.Row("Font", Ui.Combo("Font", Gfx.FontFamilies, stage.CurrentFont, stage.ApplyFont)),
+            Ui.Row("Background", Ui.Combo("Background", Scenes.All.Select(s => s.Name).ToArray(),
                 Scenes.All.FirstOrDefault(s => s.Id == stage.CurrentScene).Name ?? Scenes.All[0].Name,
                 name => stage.ApplyScene(Scenes.All.First(s => s.Name == name).Id)), "For styles without a scene of their own"),
-            Ui.Row("Text size", Ui.Slide(0.7, 1.5, cfg.TextScale, v => cfg.TextScale = v, cfg.Save)),
+            Ui.Row("Text size", Ui.Slide("Text size", 0.7, 1.5, cfg.TextScale, v => cfg.TextScale = v, cfg.Save)),
             Ui.Row("Match the album cover", Ui.Switch(cfg.MatchCover, v => { cfg.MatchCover = v; cfg.Save(); Gfx.Theme.Load(cfg); }, "Match the album cover"), "Lyric colours follow whatever is playing")));
 
-        body.Children.Add(Ui.Text("Ambient rim", "section"));
-        body.Children.Add(Ui.Card(
-            Ui.Row("Rim light", Ui.Switch(stage.RimOnState, stage.ApplyRim, "Rim light"), "Light around the edge, in the cover’s colours"),
-            Ui.Row("Thickness", Ui.Slide(0.4, 2.4, cfg.RimThickness, v => cfg.RimThickness = v, cfg.Save)),
-            Ui.Row("Glow", Ui.Slide(0.4, 2.2, cfg.RimGlow, v => cfg.RimGlow = v, cfg.Save))));
+        body.Children.Add(Ui.Text("Rim light", "section"));
+        body.Children.Add(Ui.Rows(
+            Ui.Row("Show the rim light", Ui.Switch(stage.RimOnState, stage.ApplyRim, "Rim light"), "Glows around the screen edge with the music"),
+            Ui.Row("Thickness", Ui.Slide("Rim thickness", 0.4, 2.4, cfg.RimThickness, v => cfg.RimThickness = v, cfg.Save)),
+            Ui.Row("Glow", Ui.Slide("Rim glow", 0.4, 2.2, cfg.RimGlow, v => cfg.RimGlow = v, cfg.Save))));
 
         body.Children.Add(Ui.Text("Behaviour", "section"));
-        body.Children.Add(Ui.Card(
+        body.Children.Add(Ui.Rows(
             Ui.Row("Mini player", Ui.Switch(stage.MiniOnState, stage.ApplyMini, "Mini player"), "A floating capsule with the live line"),
             Ui.Row("Keep the screen awake", Ui.Switch(cfg.KeepAwake, v => { cfg.KeepAwake = v; cfg.Save(); }, "Keep the screen awake"), "Only while music is playing")));
 
         body.Children.Add(Ui.Text("Keyboard", "section"));
-        body.Children.Add(Ui.Card(new Border { Padding = new Thickness(16, 14), Child = Shortcuts() }));
+        body.Children.Add(Ui.Rows(new Border { Padding = new Thickness(0, 10), Child = Shortcuts() }));
 
-        var gallery = new Button { Content = "Open Style Gallery" };
-        gallery.Click += (_, _) => stage.ShowGallery();
-        var done = new Button { Content = "Done", Classes = { "primary" }, MinWidth = 96 };
+        var done = new Button { Content = "Done", MinWidth = 96 };
         done.Click += (_, _) => Close();
-        DockPanel.SetDock(gallery, Dock.Left);
         DockPanel.SetDock(done, Dock.Right);
         var footer = new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(150, 12, 11, 18)),
-            BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(24, 14),
-            Child = new DockPanel { LastChildFill = false, Children = { gallery, done } }
+            BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(32, 14),
+            Child = new DockPanel { LastChildFill = false, Children = { done } }
         };
 
         DockPanel.SetDock(footer, Dock.Bottom);
-        Content = new Panel
-        {
-            Children =
-            {
-                new AuroraBackdrop(stage.PlayerRef),
-                new DockPanel { Children = { footer, new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } } }
-            }
-        };
+        Content = new DockPanel { Children = { footer, new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } } };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+    }
+
+    /// <summary>The current style as a picture. Choosing among them all is the gallery's job.</summary>
+    private Control StyleRow(StageWindow stage)
+    {
+        var picture = new Image { Stretch = Stretch.UniformToFill };
+        var name = new TextBlock { FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0) };
+        var change = new Button { Content = "Change style", VerticalAlignment = VerticalAlignment.Center };
+        change.Click += (_, _) => stage.ShowGallery();
+        void Fill()
+        {
+            var e = Catalogue.All.First(s => s.Id == stage.CurrentStyle);
+            name.Text = e.Name;
+            picture.Source = GalleryWindow.Thumb(e.Id);
+        }
+        Fill();
+        Activated += (_, _) => Fill();
+        Grid.SetColumn(name, 1);
+        Grid.SetColumn(change, 2);
+        return new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 12),
+            Children = { new Border { Width = 128, Height = 72, CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = picture }, name, change }
+        };
     }
 
     private static Control Shortcuts()

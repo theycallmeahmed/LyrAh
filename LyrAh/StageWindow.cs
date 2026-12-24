@@ -71,7 +71,6 @@ public sealed class StageWindow : Window
 
 	public bool MiniOnState => _mini?.IsVisible ?? false;
 
-	public Player PlayerRef => _player;
 
 	public int CurrentScreenIndex
 	{
@@ -225,6 +224,7 @@ public sealed class StageWindow : Window
 
 	private void Frame(TimeSpan _)
 	{
+		Ui.Follow(_player);
 		if (base.IsVisible)
 		{
 			_player.Tick();
@@ -680,7 +680,7 @@ public sealed class StageWindow : Window
 		menu.Items.Add(Sub("Background", Scenes.All.Select(s => Choice(s.Name, () => _scene == s.Id, () => SetScene(s.Id)))));
 		menu.Items.Add(Sub("Text size", Presets(() => _cfg.TextScale, v => _cfg.TextScale = v, ("Small", 0.85), ("Default", 1.0), ("Large", 1.18), ("Extra large", 1.35))));
 		menu.Items.Add(new Separator());
-		menu.Items.Add(Check("Ambient rim", "R", () => _rimOn, () => ToggleRim(!_rimOn)));
+		menu.Items.Add(Check("Rim light", "R", () => _rimOn, () => ToggleRim(!_rimOn)));
 		menu.Items.Add(Sub("Rim thickness", Presets(() => _cfg.RimThickness, v => _cfg.RimThickness = v, ("Thin", 0.6), ("Default", 1.0), ("Thick", 1.5), ("Extra thick", 2.2))));
 		menu.Items.Add(Sub("Rim glow", Presets(() => _cfg.RimGlow, v => _cfg.RimGlow = v, ("Soft", 0.6), ("Default", 1.0), ("Strong", 1.5), ("Max", 2.1))));
 		menu.Items.Add(new Separator());
@@ -761,7 +761,7 @@ public sealed class StageWindow : Window
 			}
 			styles.Menu = styleMenu;
 			menu.Add(styles);
-			NativeMenuItem rim = new NativeMenuItem("Ambient rim")
+			NativeMenuItem rim = new NativeMenuItem("Rim light")
 			{
 				ToggleType = NativeMenuItemToggleType.CheckBox,
 				IsChecked = _rimOn
@@ -830,7 +830,7 @@ public sealed class StageWindow : Window
 
 	private void ToggleRim(bool on)
 	{
-		Toast(on ? "Ambient rim on" : "Ambient rim off");
+		Toast(on ? "Rim light on" : "Rim light off");
 		_rimOn = on;
 		_cfg.RimOn = on;
 		_cfg.Save();
