@@ -15,7 +15,7 @@ internal static partial class Styles
 
 	private static bool PaintFg => Pass != 1;
 
-	private static readonly HashSet<string> Own = new() { "aurora", "canvas", "glow", "editorial", "codestyle", "imessage", "urdu", "tuner", "flow", "bento", "swiss" };
+	private static readonly HashSet<string> Own = new() { "aurora", "canvas", "glow", "editorial", "codestyle", "imessage", "urdu", "museum", "tuner", "flow", "bento", "swiss" };
 
 	/// <summary>True when the style paints its own background instead of the user's chosen one.</summary>
 	public static bool OwnsBackground(string style) =>
@@ -26,6 +26,7 @@ internal static partial class Styles
 	{
 		"editorial" => true,
 		"swiss" => SwissStyle.IsLight(player),
+		"museum" => true,
 		_ => false
 	};
 
@@ -55,6 +56,7 @@ internal static partial class Styles
 		case "bento": BentoStyle.Draw(canvas, player, w, h); break;
 		case "flow": FlowStyle.Draw(canvas, player, w, h, time); break;
 		case "tuner": TunerStyle.Draw(canvas, player, w, h); break;
+		case "museum": MuseumStyle.Draw(canvas, player, w, h); break;
 		case "visual": if (PaintFg) Pictures(canvas, player, w, h); break;
 		}
 	}
