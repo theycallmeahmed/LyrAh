@@ -23,7 +23,7 @@ public sealed class AuroraBackdrop : Control
     {
         _player = player;
         IsHitTestVisible = false;
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         _timer.Tick += (_, _) => InvalidateVisual();
         AttachedToVisualTree += (_, _) => _timer.Start();
         DetachedFromVisualTree += (_, _) => _timer.Stop();
@@ -33,8 +33,13 @@ public sealed class AuroraBackdrop : Control
 
     private void Draw(SKCanvas c)
     {
+        lock (Glyphs.DrawGate) Paint(c);
+    }
+
+    private void Paint(SKCanvas c)
+    {
         float w = (float)Bounds.Width, h = (float)Bounds.Height;
-        double t = _clock.Elapsed.TotalSeconds;
+        double t = Motion.Ambient(_clock.Elapsed.TotalSeconds);
         SKColor a = _player?.Snapshot != null ? _player.Accent : DefaultA;
         SKColor b = _player?.Snapshot != null ? _player.Accent2 : DefaultB;
         using (var bg = new SKPaint())
@@ -47,9 +52,19 @@ public sealed class AuroraBackdrop : Control
         Glass.Light(c, w * (0.15f + 0.1f * (float)Math.Sin(t * 0.13)), h * (0.05f + 0.05f * (float)Math.Cos(t * 0.1)), m * 0.65f, a.WithAlpha(70));
         Glass.Light(c, w * (0.95f + 0.06f * (float)Math.Cos(t * 0.09)), h * (0.35f + 0.1f * (float)Math.Sin(t * 0.12)), m * 0.55f, b.WithAlpha(55));
         Glass.Light(c, w * (0.4f + 0.2f * (float)Math.Sin(t * 0.07 + 1)), h * 1.0f, m * 0.6f, Glass.Mix(a, b, 0.5f).WithAlpha(45));
-        // fine grain so gradients don't band
-        using var grain = new SKPaint { Color = new SKColor(255, 255, 255, 5) };
-        var rnd = new Random(7);
-        for (int i = 0; i < 900; i++) c.DrawPoint((float)rnd.NextDouble() * w, (float)rnd.NextDouble() * h, grain);
+        // fine grain so the gradients do not band
+        using var grain = new SKPaint { Shader = Grain.Value, BlendMode = SKBlendMode.Plus };
+        c.DrawRect(0, 0, w, h, grain);
     }
+
+    private static readonly Lazy<SKShader> Grain = new(() =>
+    {
+        const int n = 128;
+        using var bmp = new SKBitmap(n, n);
+        var rnd = new Random(7);
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++) bmp.SetPixel(x, y, new SKColor(255, 255, 255, (byte)rnd.Next(0, 4)));
+        using var img = SKImage.FromBitmap(bmp);
+        return img.ToShader(SKShaderTileMode.Repeat, SKShaderTileMode.Repeat);
+    });
 }

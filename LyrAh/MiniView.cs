@@ -17,9 +17,7 @@ public sealed class MiniView : Control
 
     private readonly Player _player;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private int _lastLine = -2;
-    private double _pulse;
-    private float _slide, _slideV;
+    private readonly StageState _state = new();
 
     public MiniView(Player player)
     {
@@ -33,97 +31,95 @@ public sealed class MiniView : Control
 
     private void DrawSkia(SKCanvas canvas)
     {
-        lock (_player.FrameGate) DrawFrame(canvas);
+        lock (_player.FrameGate)
+        lock (Glyphs.DrawGate) DrawFrame(canvas);
     }
 
-    private void DrawFrame(SKCanvas canvas)
+    private void DrawFrame(SKCanvas c)
     {
-        float w = (float)Bounds.Width, h = (float)Bounds.Height;
-        canvas.Clear(SKColors.Transparent);
-        float m = (float)CapsuleMargin;
+        Stage.S = _state;
+        _state.Begin(_player, "mini");
+        double t = Motion.Ambient(_clock.Elapsed.TotalSeconds);
+        float w = (float)Bounds.Width, h = (float)Bounds.Height, m = (float)CapsuleMargin;
+        c.Clear(SKColors.Transparent);
         var r = new SKRect(m, m, w - m, h - m);
         float rad = r.Height / 2f;
 
-        if (_player.CurrentLineIndex != _lastLine)
+        // a halo in the cover's colours, brighter for a moment on each new line
+        using (var halo = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke })
         {
-            _lastLine = _player.CurrentLineIndex;
-            _pulse = 1.0;
-            _slide = 14f; _slideV = 0;
-        }
-        _pulse *= 0.95;
-        Glass.Spring(ref _slide, ref _slideV, 0, 200, 24);
-
-        // breathing rim glow outside the capsule
-        using (var glow = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 6f,
-                   MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 6f) })
-        {
-            glow.Shader = SKShader.CreateLinearGradient(new SKPoint(r.Left, 0), new SKPoint(r.Right, 0),
-                new[] { _player.Accent, _player.Accent2, _player.Accent }, SKShaderTileMode.Clamp);
-            glow.Color = SKColors.White.WithAlpha((byte)(110 + 120 * _pulse));
-            canvas.DrawRoundRect(r, rad, rad, glow);
+            using var sh = SKShader.CreateLinearGradient(new SKPoint(r.Left, 0), new SKPoint(r.Right, 0), new[] { _player.Accent, _player.Accent2, _player.Accent }, SKShaderTileMode.Clamp);
+            halo.Shader = sh;
+            float lit = 0.5f + 0.5f * (float)_state.Pulse;
+            for (int i = 0; i < 5; i++)
+            {
+                halo.StrokeWidth = 3f + i * 4f;
+                halo.Color = Stage.White(lit * 0.20f * (1f - i / 5.5f));
+                c.DrawRoundRect(r, rad, rad, halo);
+            }
         }
 
-        // capsule: dark glass tinted by the cover
-        canvas.Save();
-        canvas.ClipRoundRect(new SKRoundRect(r, rad, rad), SKClipOperation.Intersect, true);
-        using (var bg = new SKPaint { Color = new SKColor(14, 14, 20, 238) }) canvas.DrawRect(r, bg);
-        SKImage? frost = Glass.FrostedCover(_player.Cover, w, h * 4);
+        c.Save();
+        using (var shape = new SKRoundRect(r, rad, rad)) c.ClipRoundRect(shape, SKClipOperation.Intersect, true);
+        using (var bg = new SKPaint { Color = new SKColor(16, 15, 22) }) c.DrawRect(r, bg);
+        SKImage? frost = Glass.FrostedCover(_player.Cover, w, w);
         if (frost != null)
-            using (var fp = new SKPaint { Color = SKColors.White.WithAlpha(120), FilterQuality = SKFilterQuality.Medium })
-                canvas.DrawImage(frost, new SKRect(0, -h * 1.5f, w, h * 2.5f), fp);
-        using (var dim = new SKPaint { Color = new SKColor(8, 8, 12, 120) }) canvas.DrawRect(r, dim);
-        using (var sheen = new SKPaint())
-        {
-            sheen.Shader = SKShader.CreateLinearGradient(new SKPoint(0, r.Top), new SKPoint(0, r.MidY),
-                new[] { new SKColor(255, 255, 255, 30), SKColors.Transparent }, SKShaderTileMode.Clamp);
-            canvas.DrawRect(r, sheen);
-        }
-        canvas.Restore();
-        using (var edge = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1f, Color = new SKColor(255, 255, 255, 46) })
-            canvas.DrawRoundRect(r, rad, rad, edge);
+            using (var fp = new SKPaint { Color = Stage.White(0.5f), FilterQuality = SKFilterQuality.Medium }) c.DrawImage(frost, SKRect.Create(0, h / 2f - w / 2f, w, w), fp);
+        using (var dim = new SKPaint { Color = new SKColor(10, 9, 15, 110) }) c.DrawRect(r, dim);
+        c.Restore();
+        using (var edge = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1f, Color = Stage.White(0.18f) })
+            c.DrawRoundRect(SKRect.Inflate(r, -0.5f, -0.5f), rad, rad, edge);
 
-        TrackSnapshot? snap = _player.Snapshot;
-        float pad = r.Height * 0.16f;
+        const float pad = 9f;
         float art = r.Height - pad * 2;
         var artR = SKRect.Create(r.Left + pad, r.Top + pad, art, art);
-        Glass.Artwork(canvas, _player.Cover, artR, art / 2f, _player.Accent);
-        float tx = artR.Right + pad * 1.1f;
-        float maxW = r.Right - rad - tx;
-        List<LyricLine>? lines = _player.Lines;
-        int idx = _player.CurrentLineIndex;
-
+        Glass.Artwork(c, _player.Cover, artR, art / 2f, Glass.Tone(_player.Accent, 60, 45));
+        float x0 = artR.Right + 16f, x1 = r.Right - 64f, maxW = x1 - x0;
+        var snap = _player.Snapshot;
         if (snap == null)
         {
-            Glass.Draw(canvas, "Play something on this PC", tx, r.MidY + 6, Glass.Semibold, 17f, new SKColor(235, 235, 240));
+            Type.Label(c, "Play something on this PC", x0, r.MidY, Glass.Semibold, 18f, Stage.White(0.92f), 0f, maxW);
+            Attract.Bars(c, r.Right - 36f, r.MidY, 18f, t, 1f, Stage.White(0.6f));
+            return;
+        }
+        Type.Label(c, snap.Title + "  ·  " + snap.Artist, x0, r.Top + 20f, Glass.Text, 12.5f, Stage.White(0.62f), 0f, maxW);
+        Attract.Bars(c, r.Right - 36f, r.MidY, 18f, t, _state.Spring("live", snap.Playing ? 1 : 0, 60, 15), Glass.Tone(_player.Accent, 80, 78));
+
+        float ly = r.Top + 43f;
+        c.Save();
+        c.ClipRect(new SKRect(x0 - 2f, r.Top + 28f, x1 + 2f, r.Bottom - 12f));
+        var lines = _player.Lines;
+        if (lines is { Count: > 0 })
+        {
+            int idx = Math.Clamp(_player.CurrentLineIndex, 0, lines.Count - 1);
+            float into = _state.Ease(0.45);
+            int prev = _state.Previous;
+            if (into < 0.99f && prev >= 0 && prev < lines.Count) Line(prev, -26f * into, 1f - into, double.MaxValue);
+            Line(idx, 26f * (1f - into), into, _player.CurrentLineIndex < 0 ? -1 : _player.Position);
         }
         else
         {
-            float lyricSize = 19f;
-            float small = 12.5f;
-            Glass.Draw(canvas, Glass.Fit(snap.Title + "  ·  " + snap.Artist, Glass.Text, small, maxW), tx, r.Top + r.Height * 0.36f, Glass.Text, small, new SKColor(255, 255, 255, 150));
-            float baseY = r.Top + r.Height * 0.70f + _slide;
-            byte alpha = (byte)Math.Clamp(255 - _slide * 14, 0, 255);
-            if (lines != null && idx >= 0 && idx < lines.Count)
+            string status = _player.LyricsLoading ? "Finding lyrics" : _player.LyricsOffline ? "No internet connection" : "No synced lyrics for this song";
+            Type.Label(c, status, x0, ly, Glass.Semibold, 18f, Stage.White(0.8f), 0f, maxW);
+        }
+        c.Restore();
+
+        double dur = Math.Max(1, snap.DurationSec);
+        Glass.Capsule(c, new SKRect(x0, r.Bottom - 10f, x1, r.Bottom - 7.5f), Stage.White(0.16f), Glass.Tone(_player.Accent, 85, 74), (float)Math.Clamp(_player.Position / dur, 0, 1));
+
+        void Line(int li, float dy, float alpha, double pos)
+        {
+            var b = Type.Set(_player.SpansFor(li), Glass.Heavy, 20f, 4000f, 1, 0f, 1.2f, scale: false);
+            if (b.Words.Length == 0) { Type.Break(c, x0 + 14f, ly + dy, 3.4f, _player, li, Stage.White(alpha)); return; }
+            // a line wider than the capsule scrolls to keep the sung word in view
+            float shift = 0;
+            if (b.Width > maxW)
             {
-                SKColor sung = snap.Playing ? SKColors.White : new SKColor(170, 168, 175);
-                canvas.Save();
-                canvas.ClipRect(new SKRect(tx, r.Top, r.Right - pad, r.Bottom));
-                Glass.Karaoke(canvas, _player.SpansFor(idx), _player.Position, tx, baseY, Glass.Heavy, lyricSize,
-                    sung.WithAlpha(alpha), new SKColor(255, 255, 255, (byte)(alpha * 0.4)), maxW);
-                canvas.Restore();
+                int cur = Math.Max(0, LyrAh.Styles.Active(b, pos));
+                float want = Math.Clamp(b.Words[cur].X + b.Words[cur].W / 2f - maxW * 0.45f, 0, b.Width - maxW);
+                shift = _state.Spring("shift" + li, want, 60, 15, b.Rtl ? b.Width - maxW : 0);
             }
-            else
-            {
-                string status = _player.LyricsLoading ? "Finding lyrics…" : "♪";
-                Glass.Draw(canvas, status, tx, baseY, Glass.Heavy, lyricSize, new SKColor(255, 255, 255, 190));
-            }
-            // progress hairline along the bottom of the capsule
-            double dur = Math.Max(1, snap.DurationSec);
-            float pr = (float)Math.Clamp(_player.Position / dur, 0, 1);
-            var bar = new SKRect(tx, r.Bottom - pad * 0.75f, r.Right - rad, r.Bottom - pad * 0.75f + 2.5f);
-            Glass.Capsule(canvas, bar, new SKColor(255, 255, 255, 40), Glass.Tone(_player.Accent, 85, 70), pr);
-            // play state glyph at the right
-            Glass.Play(canvas, r.Right - rad * 0.95f, r.MidY - 3, 13f, new SKColor(255, 255, 255, 220), snap.Playing);
+            Type.Fill(c, b, x0 - shift, ly + dy - b.Height / 2f, pos, Stage.White(alpha), Stage.White(0.42f * alpha), 0f);
         }
     }
 }

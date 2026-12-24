@@ -686,6 +686,6 @@ public sealed class Player : IDisposable
 	public void Dispose()
 	{
 		_cts.Cancel();
-		_smtc.Dispose();
+		_smtc?.Dispose();
 	}
 }

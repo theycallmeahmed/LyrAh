@@ -38,3 +38,22 @@ Frame times come from an off-screen CPU renderer on Linux. They compare one buil
 | Toast covered lyrics and transport buttons | Fixed. It sits top right. |
 | Lock-screen buttons stayed clickable when not drawn | Fixed. Hit areas exist only while the buttons are on screen. |
 | Split-flap board cut joined scripts into separate letters | Fixed. Those lines show whole on the board. |
+
+## Phase 3: interface
+
+| Defect | Status |
+|---|---|
+| Windows used Segoe, Inter and stock Fluent greys side by side | Fixed. One system in `App.axaml`: Inter, a 4-unit grid, three radii, one accent, and the same hover, press and focus states on every control. |
+| Gallery: 71 page dots, a cramped strip of flat coloured buttons, preview hidden behind a panel | Rebuilt. Real pictures of every style in groups, large live preview, options in popovers, arrow keys. |
+| Gallery preview was blank until a song played | Fixed. It plays a sample song. |
+| Pinning a style had no visible effect beyond a star | Fixed. Pinned styles are listed first. |
+| Font list drew ticks and arrows with characters some PCs lack | Fixed. Icons are drawn. |
+| Settings wrote the config file on every pixel of a slider drag | Fixed. It saves once the slider settles, and shows the value. |
+| Style menu was one list of 71 items | Fixed. Grouped, current choices ticked, shortcut keys shown. Same in the tray. |
+| A new tray icon was added every time the stage came back from the capsule | Fixed. |
+| The capsule jumped back to its default place each time it was shown | Fixed. It stays where it was dragged. |
+| Capsule cut off long lines | Fixed. It scrolls to keep the sung word in view. |
+| Opening the gallery from fullscreen dropped the stage to the desktop | Changed. The stage stays right behind LyrAh's own windows and still gives way to other apps. Needs a check on Windows. |
+| A new cursor was created each time the pointer hid | Fixed. |
+| Lock-screen buttons had no hover or press state | Fixed. |
+| Rim window (`RimWindow`, `RimView`) is not used anywhere | Left alone, flagged. |
