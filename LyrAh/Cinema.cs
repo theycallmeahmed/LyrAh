@@ -46,7 +46,6 @@ internal static class Cinema
         new("fall", "Astronaut", "fall.jpg", Air.None, "The words drop through the frame."),
         new("lane", "Light Speed", "lane.jpg", Air.None, "Streaks of travel."),
         new("shoal", "School of Fish", "shoal.jpg", Air.None, "A school moving as one."),
-        new("veil", "Skulls", "veil.jpg", Air.None, "A thin cloth of light."),
         new("orb", "Glowing Ball", "orb.jpg", Air.None, "A single lit sphere."),
         new("wall", "Glowing Wall", "wall.jpg", Air.None, "A wall of colour behind the type."),
     };

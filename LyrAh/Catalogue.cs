@@ -46,7 +46,9 @@ internal static class Catalogue
         .ToArray();
 
     /// <summary>Where someone lands if the style they had saved is no longer in the app.</summary>
-    private static readonly Dictionary<string, string> Moved = new();
+    private static readonly Dictionary<string, string> Moved = new()
+    {
+    };
 
     public const string Default = "constellation";
 
