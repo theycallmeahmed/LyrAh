@@ -42,7 +42,6 @@ internal static class Cinema
         new("glasshand", "Crystal Ball", "glasshand.jpg", Air.None, "A still life in glass."),
         new("kaleidoscope", "Kaleidoscope", "kaleidoscope.jpg", Air.None, "The frame folds on itself."),
         new("borealis", "Northern Lights", "aurora.jpg", Air.None, "A northern sky behind the line."),
-        new("dream", "Daydream", "dream.jpg", Air.None, "Soft focus, slow colour."),
         new("fall", "Astronaut", "fall.jpg", Air.None, "The words drop through the frame."),
         new("lane", "Light Speed", "lane.jpg", Air.None, "Streaks of travel."),
         new("shoal", "School of Fish", "shoal.jpg", Air.None, "A school moving as one."),
