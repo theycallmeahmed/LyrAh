@@ -16,7 +16,6 @@ internal static partial class LyricLooks
         ("particles", "Dust", "The line gathers from dust."),
         ("reveal", "Reveal", "Each word is uncovered in turn."),
         ("flythrough", "Fly Through", "Words come toward you."),
-        ("hologram", "Hologram", "A double-exposed cyan and magenta line."),
         ("tunnel", "Tunnel", "Receding frames around the lyric."),
         ("spiral", "Spiral", "The words wind inward."),
         ("globe", "Globe", "A line wrapped on a sphere."),
@@ -511,15 +510,6 @@ internal static partial class LyricLooks
 
         switch (style)
         {
-            case "hologram":
-            {
-                float s = Math.Clamp(h * 0.07f, 30f, 80f);
-                float wob = 2.5f * (float)Math.Sin(time * 6);
-                Gfx.CentreLine(canvas, text, cx + wob, cy, Looks.Display, s, new SKColor(0, 220, 255, 160));
-                Gfx.CentreLine(canvas, text, cx - wob, cy, Looks.Display, s, new SKColor(255, 40, 160, 140));
-                Gfx.KaraokeLine(canvas, spans, player.Position, cx, cy, Looks.Display, s, SKColors.White, new SKColor(255, 255, 255, 70), false, w * 0.92f);
-                break;
-            }
             case "tunnel":
             {
                 using var st = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f, Color = new SKColor(255, 255, 255, 30) };
