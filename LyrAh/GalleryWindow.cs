@@ -13,667 +13,295 @@ using Avalonia.Threading;
 
 namespace LyrAh;
 
+/// <summary>The style gallery: every style as a picture on the left, the chosen one live on the right.</summary>
 public sealed class GalleryWindow : Window
 {
-	private static readonly Dictionary<string, string> Taglines = new Dictionary<string, string>
+	private static readonly (string Name, string Hex)[] Swatches =
 	{
-		["lockscreen"] = "A glass lock screen: clock, live lyric and a now-playing widget.",
-		["notify"] = "Every line arrives as a notification.",
-		["maps"] = "Turn-by-turn directions through the song.",
-		["wallet"] = "The song as a pass, each line a new entry.",
-		["constellation"] = "Every word a star, the line a constellation.",
-		["aurora"] = "Lyrics drifting on northern lights.",
-		["canvas"] = "Words land where the music throws them.",
-		["glow"] = "One line, breathing light.",
-		["inkfall"] = "Letters rain down the screen.",
-		["fisheye"] = "The current word, magnified.",
-		["editorial"] = "The song as a broadsheet front page.",
-		["codestyle"] = "The song as commented code.",
-		["imessage"] = "The song as a Messages thread, a bubble for every line.",
-		["urdu"] = "Nastaliq, like an old film title card.",
-		["stack"] = "Every word on its own line.",
-		["ship"] = "The line sails in, word by word.",
-		["branches"] = "Words grow along branches.",
-		["web"] = "Caught in a web of words.",
-		["visual"] = "Words become pictures as they are sung.",
-		["fisheyevisual"] = "Picture words, through a fisheye lens.",
-		["codestylevisual"] = "Code editor, but the words light up."
+		("white", "#FFFFFF"), ("yellow", "#FFD60A"), ("orange", "#FF9F0A"), ("red", "#FF453A"), ("pink", "#FF6482"), ("blue", "#64D2FF"), ("green", "#30D158"), ("purple", "#BF5AF2")
 	};
-
-	private static readonly Dictionary<string, Color> CardColors = new Dictionary<string, Color>
-	{
-		["lockscreen"] = Color.FromRgb(70, 52, 140),
-		["notify"] = Color.FromRgb(48, 60, 92),
-		["maps"] = Color.FromRgb(24, 96, 72),
-		["wallet"] = Color.FromRgb(140, 52, 96),
-		["constellation"] = Color.FromRgb(38, 32, 84),
-		["aurora"] = Color.FromRgb(16, 84, 62),
-		["canvas"] = Color.FromRgb(94, 44, 92),
-		["glow"] = Color.FromRgb(120, 72, 20),
-		["inkfall"] = Color.FromRgb(24, 24, 30),
-		["fisheye"] = Color.FromRgb(20, 62, 110),
-		["editorial"] = Color.FromRgb(120, 106, 84),
-		["codestyle"] = Color.FromRgb(18, 52, 34),
-		["imessage"] = Color.FromRgb(10, 92, 190),
-		["urdu"] = Color.FromRgb(110, 30, 44),
-		["stack"] = Color.FromRgb(52, 52, 60),
-		["ship"] = Color.FromRgb(14, 66, 84),
-		["branches"] = Color.FromRgb(52, 74, 30),
-		["web"] = Color.FromRgb(64, 30, 96),
-		["visual"] = Color.FromRgb(146, 64, 24),
-		["fisheyevisual"] = Color.FromRgb(24, 84, 120),
-		["codestylevisual"] = Color.FromRgb(30, 40, 84)
-	};
-
-	private static readonly string[] Swatches = new string[8] { "#FFFFFF", "#FFD60A", "#FF9F0A", "#FF453A", "#FF6482", "#64D2FF", "#30D158", "#BF5AF2" };
+	private static readonly Dictionary<string, Bitmap?> Thumbs = new();
 
 	private readonly StageWindow _stage;
-
 	private readonly Config _cfg;
-
-	private readonly LyricsView _preview;
-
-	private readonly TextBlock _nameText;
-
-	private readonly TextBlock _taglineText;
-
-	private readonly StackPanel _dots;
-
-	private readonly Border _panelHost;
-
-	private readonly Button _pinButton;
-
-	private int _index;
-
-	private string? _openPanel;
-
-	private static IBrush CardBrush(Color c)
-	{
-		Color light = Color.FromRgb((byte)Math.Min(255, c.R + 40), (byte)Math.Min(255, c.G + 40), (byte)Math.Min(255, c.B + 40));
-		return new LinearGradientBrush
-		{
-			StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-			EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-			GradientStops = { new GradientStop(light, 0), new GradientStop(c, 1) }
-		};
-	}
-
-	private string CandidateId => StageWindow.StyleList[_index].Id;
+	private readonly TextBlock _name = Ui.Text("", "display");
+	private readonly TextBlock _about = new() { FontSize = 15, Foreground = Ui.Brush("Ink2"), TextTrimming = TextTrimming.CharacterEllipsis };
+	private readonly Button _pin = new(), _select = new() { Classes = { "primary" }, MinWidth = 120 };
+	private readonly StackPanel _list = new() { Margin = new Thickness(20, 0, 12, 24) };
+	private readonly List<(string Id, Button Tile)> _tiles = new();
+	private string _id;
 
 	public GalleryWindow(StageWindow stage, Player player, Config cfg, BeatEngine beat)
 	{
-		StageWindow stage2 = stage;
-		GalleryWindow galleryWindow = this;
 		AppIcon.Apply(this);
-		_stage = stage2;
+		_stage = stage;
 		_cfg = cfg;
-		base.Title = "LyrAh — Style Gallery";
-		base.Width = 1180.0;
-		base.Height = 780.0;
-		base.Background = new SolidColorBrush(Color.FromRgb(11, 10, 18));
-		base.Foreground = Brushes.White;
-		_index = Math.Max(0, Array.FindIndex(StageWindow.StyleList, ((string Id, string Name) s) => s.Id == stage2.CurrentStyle));
-		_preview = new LyricsView(player, () => galleryWindow.CandidateId, () => stage2.CurrentScene, () => false, cfg, beat, new RimState());
-		DispatcherTimer timer = new DispatcherTimer
-		{
-			Interval = TimeSpan.FromMilliseconds(33.0)
-		};
-		timer.Tick += delegate
-		{
-			galleryWindow._preview.InvalidateVisual();
-		};
+		_id = stage.CurrentStyle;
+		Title = "LyrAh Style Gallery";
+		Width = 1240;
+		Height = 700;
+		MinWidth = 900;
+		MinHeight = 560;
+		WindowStartupLocation = WindowStartupLocation.CenterScreen;
+		ExtendClientAreaToDecorationsHint = true;
+		ExtendClientAreaTitleBarHeightHint = 44;
+		Background = Ui.Window;
+
+		Player? sample = null;
+		var preview = new LyricsView(player, () => _id, () => stage.CurrentScene, () => false, cfg, beat, new RimState());
+		// until something is playing, styles are shown with a sample song
+		if (player.Lines is not { Count: > 0 }) preview.Sample = sample = Player.Sample(cfg);
+		var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
+		timer.Tick += delegate { if (WindowState != WindowState.Minimized) preview.InvalidateVisual(); };
 		timer.Start();
-		base.Closed += delegate
+		Closed += delegate { timer.Stop(); preview.Sample = null; sample?.Dispose(); };
+
+		// left: every style
+		var heading = Ui.Text("Styles", "title");
+		heading.Margin = new Thickness(24, 44, 0, 12);
+		DockPanel.SetDock(heading, Dock.Top);
+		var scroll = new ScrollViewer { Content = _list, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+		var side = new Border
 		{
-			timer.Stop();
+			Width = 372, Background = Ui.Side,
+			Child = new DockPanel { Children = { heading, scroll } }
 		};
-		StackPanel stackPanel = new StackPanel
+		DockPanel.SetDock(side, Dock.Left);
+		BuildList();
+
+		// right: tools, live preview, name and actions
+		var tools = new StackPanel
 		{
-			Orientation = Orientation.Horizontal,
-			Spacing = 4.0,
-			HorizontalAlignment = HorizontalAlignment.Center,
-			Children = 
+			Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-12, 0, 0, 12),
+			Children = { Tool("Size", SizePanel), Tool("Font", FontPanel), Tool("Colours", ColourPanel), Tool("Displays", DisplaysPanel) }
+		};
+		var frame = new Border
+		{
+			CornerRadius = new CornerRadius(16), ClipToBounds = true, Background = Brushes.Black, Child = preview
+		};
+		var shade = new Border { CornerRadius = new CornerRadius(16), BoxShadow = BoxShadows.Parse("0 20 56 0 #73000000"), Child = frame };
+		var stagePane = new Aspect { Child = shade, VerticalAlignment = VerticalAlignment.Center };
+
+		_select.Click += delegate { _stage.ApplyStyle(_id); Close(); };
+		_pin.Click += delegate { TogglePin(); };
+		var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 0, 0, 0), Children = { _pin, _select } };
+		Grid.SetColumn(actions, 1);
+		var foot = new Grid
+		{
+			ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 20, 0, 0),
+			Children = { new StackPanel { Spacing = 4, Children = { _name, _about } }, actions }
+		};
+		DockPanel.SetDock(tools, Dock.Top);
+		DockPanel.SetDock(foot, Dock.Bottom);
+		var main = new DockPanel { Margin = new Thickness(32, 40, 32, 28), Children = { tools, foot, stagePane } };
+		Content = new DockPanel { Children = { side, main } };
+
+		AddHandler(KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+		Opened += delegate
+		{
+			_select.Focus();
+			Dispatcher.UIThread.Post(() => Current()?.BringIntoView(), DispatcherPriority.Background);
+		};
+		Refresh();
+	}
+
+	/// <summary>Holds its child at 16:9 within whatever room there is.</summary>
+	private sealed class Aspect : Decorator
+	{
+		private static Size Fit(Size s)
+		{
+			double w = double.IsInfinity(s.Width) ? 1280 : s.Width, h = double.IsInfinity(s.Height) ? w * 9 / 16 : s.Height;
+			return w * 9 / 16 <= h ? new Size(w, w * 9 / 16) : new Size(h * 16 / 9, h);
+		}
+		protected override Size MeasureOverride(Size s) { var f = Fit(s); Child?.Measure(f); return f; }
+		protected override Size ArrangeOverride(Size s)
+		{
+			var f = Fit(s);
+			Child?.Arrange(new Rect(new Point((s.Width - f.Width) / 2, (s.Height - f.Height) / 2), f));
+			return s;
+		}
+	}
+
+	private void OnKey(object? sender, KeyEventArgs e)
+	{
+		int step = e.Key switch { Key.Left => -1, Key.Right => 1, Key.Up => -2, Key.Down => 2, _ => 0 };
+		if (step != 0)
+		{
+			int at = _tiles.FindIndex(t => t.Id == _id && t.Tile.IsVisible), to = Math.Clamp(at + step, 0, _tiles.Count - 1);
+			Show(_tiles[to].Id);
+			_tiles[to].Tile.BringIntoView();
+			e.Handled = true;
+		}
+		else if (e.Key == Key.Escape) { Close(); e.Handled = true; }
+	}
+
+	private Button? Current() => _tiles.FirstOrDefault(t => t.Id == _id).Tile;
+
+	private void BuildList()
+	{
+		_list.Children.Clear();
+		_tiles.Clear();
+		var pinned = Pins().Where(Catalogue.Has).ToList();
+		if (pinned.Count > 0) Section("Pinned", Catalogue.All.Where(e => pinned.Contains(e.Id)));
+		foreach (string g in Catalogue.Groups) Section(g, Catalogue.All.Where(e => e.Group == g && !pinned.Contains(e.Id)));
+
+		void Section(string title, IEnumerable<Catalogue.Entry> entries)
+		{
+			var head = Ui.Text(title, "section");
+			head.Margin = new Thickness(4, _list.Children.Count == 0 ? 0 : 28, 0, 8);
+			_list.Children.Add(head);
+			var grid = new UniformGrid { Columns = 2 };
+			foreach (var e in entries)
 			{
-				(Control)Pill("Size", "size"),
-				(Control)Pill("Font", "font"),
-				(Control)Pill("Displays", "displays"),
-				(Control)Pill("Aesthetics", "aesthetics")
-			}
-		};
-		_panelHost = new Border
-		{
-			Width = 308.0,
-			CornerRadius = new CornerRadius(20.0),
-			Background = new SolidColorBrush(Color.FromArgb(225, 26, 24, 38)),
-			BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)),
-			BorderThickness = new Thickness(1.0),
-			BoxShadow = BoxShadows.Parse("0 18 40 0 #70000000"),
-			Padding = new Thickness(18.0),
-			HorizontalAlignment = HorizontalAlignment.Right,
-			VerticalAlignment = VerticalAlignment.Top,
-			Margin = new Thickness(0.0, 52.0, 18.0, 0.0),
-			IsVisible = false
-		};
-		Grid grid = new Grid
-		{
-			Children = { (Control)_preview }
-		};
-		Button button = new Button
-		{
-			Content = "‹",
-			FontSize = 44.0,
-			Background = Brushes.Transparent,
-			BorderThickness = new Thickness(0.0),
-			Foreground = new SolidColorBrush(Color.FromArgb(200, byte.MaxValue, byte.MaxValue, byte.MaxValue)),
-			HorizontalAlignment = HorizontalAlignment.Left,
-			VerticalAlignment = VerticalAlignment.Center,
-			Margin = new Thickness(10.0, 0.0, 0.0, 0.0)
-		};
-		button.Click += delegate
-		{
-			galleryWindow.Step(-1);
-		};
-		Button button2 = new Button
-		{
-			Content = "›",
-			FontSize = 44.0,
-			Background = Brushes.Transparent,
-			BorderThickness = new Thickness(0.0),
-			Foreground = new SolidColorBrush(Color.FromArgb(200, byte.MaxValue, byte.MaxValue, byte.MaxValue)),
-			HorizontalAlignment = HorizontalAlignment.Right,
-			VerticalAlignment = VerticalAlignment.Center,
-			Margin = new Thickness(0.0, 0.0, 10.0, 0.0)
-		};
-		button2.Click += delegate
-		{
-			galleryWindow.Step(1);
-		};
-		grid.Children.Add(button);
-		grid.Children.Add(button2);
-		grid.Children.Add(_panelHost);
-		_nameText = new TextBlock
-		{
-			FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI, Inter, Noto Sans"),
-			FontSize = 40.0,
-			FontWeight = FontWeight.SemiBold
-		};
-		_taglineText = new TextBlock
-		{
-			FontSize = 14.5,
-			Foreground = new SolidColorBrush(Color.FromRgb(178, 175, 190))
-		};
-		Button button3 = new Button
-		{
-			Content = "Select",
-			Padding = new Thickness(22.0, 8.0),
-			CornerRadius = new CornerRadius(18.0),
-			Background = Brushes.White,
-			Foreground = Brushes.Black,
-			FontWeight = FontWeight.DemiBold,
-			BorderThickness = new Thickness(0.0)
-		};
-		button3.Click += delegate
-		{
-			galleryWindow._stage.ApplyStyle(galleryWindow.CandidateId);
-			galleryWindow.Close();
-		};
-		_pinButton = new Button
-		{
-			Padding = new Thickness(14.0, 8.0),
-			CornerRadius = new CornerRadius(18.0),
-			Background = new SolidColorBrush(Color.FromArgb(60, byte.MaxValue, byte.MaxValue, byte.MaxValue)),
-			Foreground = Brushes.White,
-			BorderThickness = new Thickness(0.0)
-		};
-		_pinButton.Click += delegate
-		{
-			galleryWindow.TogglePin();
-		};
-		_dots = new StackPanel
-		{
-			Orientation = Orientation.Horizontal,
-			Spacing = 7.0,
-			HorizontalAlignment = HorizontalAlignment.Center
-		};
-		Grid grid2 = new Grid
-		{
-			ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-			Margin = new Thickness(26.0, 10.0, 26.0, 4.0)
-		};
-		StackPanel item = new StackPanel
-		{
-			Spacing = 3.0,
-			Children = 
-			{
-				(Control)new TextBlock
+				string id = e.Id;
+				var tile = new Button
 				{
-					Text = "LyrAh styles",
-					FontSize = 12.5,
-					Foreground = new SolidColorBrush(Color.FromRgb(150, 147, 165))
-				},
-				(Control)_nameText,
-				(Control)_taglineText,
-				(Control)new StackPanel
-				{
-					Orientation = Orientation.Horizontal,
-					Spacing = 10.0,
-					Margin = new Thickness(0.0, 10.0, 0.0, 0.0),
-					Children = 
+					Classes = { "tile" }, Margin = new Thickness(4, 4, 4, 10),
+					Content = new StackPanel
 					{
-						(Control)button3,
-						(Control)_pinButton
+						Spacing = 6,
+						Children =
+						{
+							new Border { Classes = { "frame" }, Height = 88, ClipToBounds = true, Child = new Image { Source = Thumb(id), Stretch = Stretch.UniformToFill } },
+							new TextBlock { Text = e.Name, Margin = new Thickness(3, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis }
+						}
 					}
-				}
+				};
+				tile.Click += delegate { Show(id); };
+				tile.DoubleTapped += delegate { _stage.ApplyStyle(id); Close(); };
+				_tiles.Add((id, tile));
+				grid.Children.Add(tile);
 			}
-		};
-		grid2.Children.Add(item);
-		StackPanel stackPanel2 = new StackPanel
-		{
-			VerticalAlignment = VerticalAlignment.Bottom,
-			Children = { (Control)_dots }
-		};
-		Grid.SetColumn(stackPanel2, 1);
-		grid2.Children.Add(stackPanel2);
-		WrapPanel wrapPanel = new WrapPanel
-		{
-			Margin = new Thickness(22.0, 4.0)
-		};
-		for (int i = 0; i < StageWindow.StyleList.Length; i++)
-		{
-			int captured = i;
-			(string Id, string Name) tuple = StageWindow.StyleList[i];
-			string item2 = tuple.Id;
-			string item3 = tuple.Name;
-			Button button4 = new Button
-			{
-				Width = 196.0,
-				Height = 56.0,
-				Margin = new Thickness(5.0),
-				CornerRadius = new CornerRadius(14.0),
-				Background = CardBrush(CardColors.GetValueOrDefault(item2, Color.FromRgb(40, 40, 52))),
-				BorderBrush = new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)),
-				BorderThickness = new Thickness(1.0),
-				Content = new TextBlock
-				{
-					Text = item3,
-					Foreground = Brushes.White,
-					FontSize = 14.5,
-					FontWeight = FontWeight.DemiBold,
-					HorizontalAlignment = HorizontalAlignment.Center,
-					VerticalAlignment = VerticalAlignment.Center
-				}
-			};
-			button4.Click += delegate
-			{
-				galleryWindow.SetIndex(captured);
-			};
-			wrapPanel.Children.Add(button4);
-		}
-		ScrollViewer scrollViewer = new ScrollViewer
-		{
-			Content = wrapPanel,
-			Height = 148.0,
-			HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
-		};
-		Grid grid3 = new Grid
-		{
-			RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto,Auto")
-		};
-		stackPanel.Margin = new Thickness(0.0, 12.0, 0.0, 8.0);
-		grid3.Children.Add(stackPanel);
-		Grid.SetRow(grid, 1);
-		grid3.Children.Add(grid);
-		Grid.SetRow(grid2, 2);
-		grid3.Children.Add(grid2);
-		TextBlock textBlock = new TextBlock
-		{
-			Text = "All styles",
-			FontSize = 16.0,
-			FontWeight = FontWeight.DemiBold,
-			Margin = new Thickness(26.0, 8.0, 0.0, 2.0)
-		};
-		Grid.SetRow(textBlock, 3);
-		grid3.Children.Add(textBlock);
-		Grid.SetRow(scrollViewer, 4);
-		grid3.Children.Add(scrollViewer);
-		base.Content = new Grid
-		{
-			Children =
-			{
-				new AuroraBackdrop(player),
-				grid3
-			}
-		};
-		base.KeyDown += delegate(object? _, KeyEventArgs e)
-		{
-			if (e.Key == Key.Left)
-			{
-				galleryWindow.Step(-1);
-			}
-			else if (e.Key == Key.Right)
-			{
-				galleryWindow.Step(1);
-			}
-			else if (e.Key == Key.Escape)
-			{
-				galleryWindow.Close();
-			}
-		};
-		RefreshInfo();
-		Button Pill(string text, string panel)
-		{
-			string panel2 = panel;
-			Button button5 = new Button();
-			button5.Content = text;
-			button5.Padding = new Thickness(16.0, 6.0);
-			button5.CornerRadius = new CornerRadius(16.0);
-			button5.Background = new SolidColorBrush(Color.FromArgb(60, byte.MaxValue, byte.MaxValue, byte.MaxValue));
-			button5.Foreground = Brushes.White;
-			button5.BorderThickness = new Thickness(0.0);
-			button5.Click += delegate
-			{
-				galleryWindow.TogglePanel(panel2);
-			};
-			return button5;
+			_list.Children.Add(grid);
 		}
 	}
 
-	private void Step(int delta)
+	/// <summary>Stills of each style, rendered ahead of time by the same drawing code.</summary>
+	internal static Bitmap? Thumb(string id)
 	{
-		int num = StageWindow.StyleList.Length;
-		SetIndex((_index + delta + num) % num);
-	}
-
-	private void SetIndex(int i)
-	{
-		_index = i;
-		RefreshInfo();
-	}
-
-	private void RefreshInfo()
-	{
-		var (text, text2) = StageWindow.StyleList[_index];
-		_nameText.Text = text2;
-		_taglineText.Text = Taglines.GetValueOrDefault(text, "");
-		_pinButton.Content = (IsPinned(text) ? "★ Pinned" : "☆ Pin");
-		_dots.Children.Clear();
-		for (int i = 0; i < StageWindow.StyleList.Length; i++)
+		if (Thumbs.TryGetValue(id, out var hit)) return hit;
+		Bitmap? img = null;
+		try
 		{
-			_dots.Children.Add(new Border
-			{
-				Width = 7.0,
-				Height = 7.0,
-				CornerRadius = new CornerRadius(3.5),
-				Background = new SolidColorBrush((i == _index) ? Colors.White : Color.FromArgb(90, byte.MaxValue, byte.MaxValue, byte.MaxValue))
-			});
+			var uri = new Uri($"avares://LyrAh/Assets/Thumbs/{id}.jpg");
+			if (AssetLoader.Exists(uri))
+				using (var s = AssetLoader.Open(uri)) img = new Bitmap(s);
 		}
+		catch { }
+		return Thumbs[id] = img;
 	}
 
-	private bool IsPinned(string id)
+	private void Show(string id)
 	{
-		return _cfg.Pinned.Split(',', StringSplitOptions.RemoveEmptyEntries).Contains(id);
+		_id = id;
+		Refresh();
 	}
+
+	private void Refresh()
+	{
+		var e = Catalogue.All.First(x => x.Id == _id);
+		_name.Text = e.Name;
+		_about.Text = e.About;
+		bool current = _id == _stage.CurrentStyle;
+		_select.Content = current ? "In use" : "Use style";
+		_select.Classes.Set("primary", !current);
+		bool pinned = Pins().Contains(_id);
+		_pin.Content = new StackPanel
+		{
+			Orientation = Orientation.Horizontal, Spacing = 8,
+			Children = { Ui.Icon(Ui.Star, pinned ? Ui.Brush("Accent") : null, pinned), new TextBlock { Text = pinned ? "Pinned" : "Pin", VerticalAlignment = VerticalAlignment.Center } }
+		};
+		foreach (var (id, tile) in _tiles) tile.Classes.Set("on", id == _id);
+	}
+
+	private List<string> Pins() => _cfg.Pinned.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
 
 	private void TogglePin()
 	{
-		List<string> list = _cfg.Pinned.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
-		if (list.Contains(CandidateId))
-		{
-			list.Remove(CandidateId);
-		}
-		else
-		{
-			list.Add(CandidateId);
-		}
-		_cfg.Pinned = string.Join(",", list);
+		var pins = Pins();
+		if (!pins.Remove(_id)) pins.Add(_id);
+		_cfg.Pinned = string.Join(",", pins);
 		_cfg.Save();
-		RefreshInfo();
+		BuildList();
+		Refresh();
 	}
 
-	private void TogglePanel(string panel)
+	// ---- popovers
+	private static Button Tool(string text, Func<Action, Control> build)
 	{
-		if (_openPanel == panel)
-		{
-			_openPanel = null;
-			_panelHost.IsVisible = false;
-			return;
-		}
-		_openPanel = panel;
-		Border panelHost = _panelHost;
-		panelHost.Child = panel switch
-		{
-			"size" => SizePanel(), 
-			"font" => FontPanel(), 
-			"displays" => DisplaysPanel(), 
-			_ => AestheticsPanel(), 
-		};
-		_panelHost.IsVisible = true;
+		var b = new Button { Content = text, Classes = { "quiet" } };
+		var fly = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft, FlyoutPresenterClasses = { "panel" } };
+		void Fill() => fly.Content = build(Fill);
+		fly.Opening += delegate { Fill(); b.Classes.Add("open"); };
+		fly.Closed += delegate { b.Classes.Remove("open"); };
+		b.Flyout = fly;
+		return b;
 	}
 
-	private static TextBlock PanelLabel(string text)
+	private Control SizePanel(Action again)
 	{
-		return new TextBlock
-		{
-			Text = text,
-			FontSize = 13.0,
-			Foreground = new SolidColorBrush(Color.FromRgb(165, 163, 178)),
-			Margin = new Thickness(0.0, 4.0, 0.0, 2.0)
-		};
+		var p = new StackPanel { Spacing = 2 };
+		foreach (var (name, scale) in new[] { ("Small", 0.85), ("Default", 1.0), ("Large", 1.18), ("Extra large", 1.35) })
+			p.Children.Add(Ui.Option(name, Math.Abs(_cfg.TextScale - scale) < 0.001, () => { _cfg.TextScale = scale; _cfg.Save(); again(); }));
+		return p;
 	}
 
-	private Control SizePanel()
+	private Control FontPanel(Action again)
 	{
-		StackPanel stackPanel = new StackPanel
-		{
-			Spacing = 8.0
-		};
-		stackPanel.Children.Add(PanelLabel("Text size"));
-		(string, double)[] array = new(string, double)[4]
-		{
-			("Small", 0.85),
-			("Default", 1.0),
-			("Large", 1.18),
-			("Extra large", 1.35)
-		};
-		for (int i = 0; i < array.Length; i++)
-		{
-			(string, double) tuple = array[i];
-			string item = tuple.Item1;
-			double item2 = tuple.Item2;
-			double captured = item2;
-			Button button = new Button
-			{
-				Content = item + ((_cfg.TextScale == captured) ? "  ✓" : ""),
-				HorizontalAlignment = HorizontalAlignment.Stretch
-			};
-			button.Click += delegate
-			{
-				_cfg.TextScale = captured;
-				_cfg.Save();
-				TogglePanel("size");
-				TogglePanel("size");
-			};
-			stackPanel.Children.Add(button);
-		}
-		return stackPanel;
+		var p = new StackPanel { Spacing = 2 };
+		foreach (string f in Gfx.FontFamilies)
+			p.Children.Add(Ui.Option(f, f == _stage.CurrentFont, () => { _stage.ApplyFont(f); again(); }, f == "Inter" ? null : new FontFamily(f)));
+		return p;
 	}
 
-	private Control FontPanel()
+	private Control DisplaysPanel(Action again)
 	{
-		StackPanel stackPanel = new StackPanel
-		{
-			Spacing = 4.0
-		};
-		stackPanel.Children.Add(PanelLabel("Font"));
-		string[] fontFamilies = Gfx.FontFamilies;
-		foreach (string text in fontFamilies)
-		{
-			string captured = text;
-			Button button = new Button
-			{
-				HorizontalAlignment = HorizontalAlignment.Stretch,
-				Background = Brushes.Transparent,
-				BorderThickness = new Thickness(0.0),
-				Content = new TextBlock
-				{
-					Text = text + ((text == _stage.CurrentFont) ? "  ✓" : ""),
-					FontFamily = new FontFamily(text),
-					FontSize = 17.0,
-					Foreground = Brushes.White
-				}
-			};
-			button.Click += delegate
-			{
-				_stage.ApplyFont(captured);
-				TogglePanel("font");
-				TogglePanel("font");
-			};
-			stackPanel.Children.Add(button);
-		}
-		return stackPanel;
-	}
-
-	private Control DisplaysPanel()
-	{
-		StackPanel stackPanel = new StackPanel
-		{
-			Spacing = 8.0
-		};
-		stackPanel.Children.Add(PanelLabel("Show on"));
-		IReadOnlyList<Screen> all = _stage.Screens.All;
+		var p = new StackPanel { Spacing = 2, Width = 340 };
+		var all = _stage.Screens.All;
 		for (int i = 0; i < all.Count; i++)
 		{
-			int captured = i;
-			Button button = new Button
-			{
-				Content = $"Display {i + 1} — {all[i].Bounds.Width}×{all[i].Bounds.Height}" + ((i == _stage.CurrentScreenIndex) ? "  ✓" : ""),
-				HorizontalAlignment = HorizontalAlignment.Stretch
-			};
-			button.Click += delegate
-			{
-				_stage.MoveToScreen(captured);
-			};
-			stackPanel.Children.Add(button);
+			int n = i;
+			p.Children.Add(Ui.Option($"Display {i + 1}   {all[i].Bounds.Width} × {all[i].Bounds.Height}", i == _stage.CurrentScreenIndex, () => { _stage.MoveToScreen(n); again(); }));
 		}
-		ToggleSwitch rim = new ToggleSwitch
-		{
-			Content = "Ambient Rim",
-			IsChecked = _stage.RimOnState
-		};
-		rim.IsCheckedChanged += delegate
-		{
-			_stage.ApplyRim(rim.IsChecked.GetValueOrDefault());
-		};
-		stackPanel.Children.Add(rim);
-		ToggleSwitch awake = new ToggleSwitch
-		{
-			Content = "Keep the screen awake while playing",
-			IsChecked = _cfg.KeepAwake
-		};
-		awake.IsCheckedChanged += delegate
-		{
-			_cfg.KeepAwake = awake.IsChecked.GetValueOrDefault(true);
-			_cfg.Save();
-		};
-		stackPanel.Children.Add(awake);
-		return stackPanel;
+		p.Children.Add(new Border { Classes = { "separator" }, Margin = new Thickness(10, 6) });
+		p.Children.Add(Ui.Row("Rim light", Ui.Switch(_stage.RimOnState, _stage.ApplyRim, "Rim light"), null, 10));
+		p.Children.Add(Ui.Row("Keep the screen awake", Ui.Switch(_cfg.KeepAwake, v => { _cfg.KeepAwake = v; _cfg.Save(); }, "Keep the screen awake"), "Only while music is playing", 10));
+		return p;
 	}
 
-	private Control AestheticsPanel()
+	private Control ColourPanel(Action again)
 	{
-		StackPanel obj = new StackPanel
+		var p = new StackPanel { Spacing = 4, Width = 320 };
+		p.Children.Add(Ui.Row("Match the album cover", Ui.Switch(_cfg.MatchCover, v => { _cfg.MatchCover = v; Apply(); }, "Match the album cover"), "Turn off to choose your own", 10));
+		p.Children.Add(Colour("Highlight", () => _cfg.ColorHighlight, v => _cfg.ColorHighlight = v));
+		p.Children.Add(Colour("Lyric text", () => _cfg.ColorLyric, v => _cfg.ColorLyric = v));
+		p.Children.Add(Colour("Secondary text", () => _cfg.ColorSecondary, v => _cfg.ColorSecondary = v));
+		var reset = new Button { Content = "Reset colours", HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(10, 12, 10, 8) };
+		reset.Click += delegate
 		{
-			Spacing = 8.0
-		};
-		ToggleSwitch match = new ToggleSwitch
-		{
-			Content = "Match the album cover",
-			IsChecked = _cfg.MatchCover
-		};
-		match.IsCheckedChanged += delegate
-		{
-			_cfg.MatchCover = match.IsChecked.GetValueOrDefault(true);
-			_cfg.Save();
-			Gfx.Theme.Load(_cfg);
-		};
-		obj.Children.Add(match);
-		obj.Children.Add(new TextBlock
-		{
-			Text = "Colors follow whatever is playing.",
-			FontSize = 12.0,
-			Foreground = new SolidColorBrush(Color.FromRgb(150, 147, 165))
-		});
-		obj.Children.Add(SwatchRow("Lyric text", () => _cfg.ColorLyric, delegate(string v)
-		{
-			_cfg.ColorLyric = v;
-		}));
-		obj.Children.Add(SwatchRow("Highlight", () => _cfg.ColorHighlight, delegate(string v)
-		{
-			_cfg.ColorHighlight = v;
-		}));
-		obj.Children.Add(SwatchRow("Secondary text", () => _cfg.ColorSecondary, delegate(string v)
-		{
-			_cfg.ColorSecondary = v;
-		}));
-		Button button = new Button
-		{
-			Content = "Reset colors"
-		};
-		button.Click += delegate
-		{
-			_cfg.ColorLyric = "";
-			_cfg.ColorHighlight = "";
-			_cfg.ColorSecondary = "";
+			_cfg.ColorLyric = _cfg.ColorHighlight = _cfg.ColorSecondary = "";
 			_cfg.MatchCover = true;
-			_cfg.Save();
-			Gfx.Theme.Load(_cfg);
-			TogglePanel("aesthetics");
-			TogglePanel("aesthetics");
+			Apply();
 		};
-		obj.Children.Add(button);
-		return obj;
-	}
+		p.Children.Add(reset);
+		return p;
 
-	private Control SwatchRow(string label, Func<string> get, Action<string> set)
-	{
-		Action<string> set2 = set;
-		StackPanel stackPanel = new StackPanel
+		void Apply() { _cfg.Save(); Gfx.Theme.Load(_cfg); again(); }
+
+		Control Colour(string label, Func<string> get, Action<string> set)
 		{
-			Spacing = 5.0
-		};
-		stackPanel.Children.Add(PanelLabel(label));
-		StackPanel stackPanel2 = new StackPanel
-		{
-			Orientation = Orientation.Horizontal,
-			Spacing = 6.0
-		};
-		string[] swatches = Swatches;
-		foreach (string text in swatches)
-		{
-			string captured = text;
-			Color color = Color.Parse(text);
-			Button button = new Button
+			var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+			foreach (var (colour, hex) in Swatches)
 			{
-				Width = 27.0,
-				Height = 27.0,
-				CornerRadius = new CornerRadius(13.5),
-				Background = new SolidColorBrush(color),
-				BorderThickness = new Thickness((get() == text) ? 2.5 : 0.0),
-				BorderBrush = Brushes.White,
-				Padding = new Thickness(0.0)
-			};
-			button.Click += delegate
-			{
-				set2(captured);
-				_cfg.MatchCover = false;
-				_cfg.Save();
-				Gfx.Theme.Load(_cfg);
-				TogglePanel("aesthetics");
-				TogglePanel("aesthetics");
-			};
-			stackPanel2.Children.Add(button);
+				bool on = !_cfg.MatchCover && get() == hex;
+				var dot = new Button { Classes = { "swatch" }, Background = new SolidColorBrush(Color.Parse(hex)), Content = on ? Ui.Icon(Ui.Check, new SolidColorBrush(Color.FromRgb(22, 22, 20)), false, 13) : null };
+				// keep the swatch its own colour under the pointer
+				dot.Resources["Fill3"] = dot.Background;
+				dot.Click += delegate { set(hex); _cfg.MatchCover = false; Apply(); };
+				Avalonia.Automation.AutomationProperties.SetName(dot, label + ", " + colour);
+				row.Children.Add(dot);
+			}
+			return new StackPanel { Spacing = 8, Margin = new Thickness(10, 8), Children = { Ui.Text(label, "secondary"), row } };
 		}
-		stackPanel.Children.Add(stackPanel2);
-		return stackPanel;
 	}
 }

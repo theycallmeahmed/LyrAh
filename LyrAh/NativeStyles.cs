@@ -33,9 +33,17 @@ internal static class NativeStyles
     private static readonly SKColor White = SKColors.White;
     private static SKColor W(byte a) => new SKColor(255, 255, 255, a);
 
-    // Transport hit targets, refreshed on every lock-screen widget draw (view coordinates).
+    // Transport hit targets in design units, refreshed whenever the stage draws the lock-screen widget.
     public static SKRect HitPrev, HitPlay, HitNext;
-    public static bool HitsLive;
+    public static bool HitsLive, HitsSeen;
+
+    /// <summary>Button under the pointer, for the hover state.</summary>
+    public static string? Hover;
+    private static string? _pressed;
+    private static double _pressedAt = -10;
+
+    /// <summary>Plays the press animation on a transport button.</summary>
+    public static void Press(string id) { _pressed = id; _pressedAt = Motion.Now; }
 
     /// <summary>Returns "prev", "play" or "next" when the point lands on a lock-screen transport button.</summary>
     public static string? HitTest(float x, float y)
@@ -47,303 +55,301 @@ internal static class NativeStyles
         return null;
     }
 
-    private static (List<LyricLine> lines, int idx) Current(Player p)
-    {
-        var lines = p.Lines!;
-        return (lines, Math.Clamp(p.CurrentLineIndex, 0, lines.Count - 1));
-    }
-
-    private static string Fallback(Player p, int idx) =>
-        p.CurrentLineIndex < 0 ? "♪" : p.Lines![idx].Text;
-
     // ------------------------------------------------------------------ lock screen
-    private static int _lsIdx = -9;
-    private static float _lsY, _lsV;
-
     private static void LockScreen(SKCanvas c, Player p, float w, float h, double pulse, double t)
     {
         if (PaintBg) Glass.Wallpaper(c, p, w, h, t, 0.30f);
         if (!PaintFg) return;
-        SKImage? frost = Glass.FrostedCover(p.Cover, w, h);
-        var (lines, idx) = Current(p);
         DateTime now = DateTime.Now;
-        float u = Math.Min(w / 16f, h / 9f); // layout unit
+        // 1.4.3 heights: date 5 %, clock 19 %. They now hold on every display scale.
+        Type.Label(c, now.ToString("dddd, d MMMM"), w / 2, h * 0.056f, Glass.Semibold, 42f, W(225));
+        Attract.Clock(c, now, w / 2, h * 0.190f, 236f, p.Accent);
 
-        // date + clock (tinted toward the album accent, like a depth-effect clock)
-        // Raised in 1.4.3: clock centre h*0.19 (was 0.215 in 1.4.2, 0.255 originally) —
-        // the earlier 0.04h step was too small to notice on a TV across the room.
-        Glass.DrawCentered(c, now.ToString("dddd, d MMMM"), w / 2, h * 0.050f, Glass.Semibold, u * 0.42f, W(225));
-        string clock = now.ToString("h:mm");
-        float cs = u * 2.15f;
-        using (var cp = new SKPaint { IsAntialias = true })
+        const float ww = 940f, wh = 226f;
+        float top = h - Stage.Foot - wh - 14f;
+        float lyricTop = h * 0.31f, mid = (lyricTop + top) / 2f - 4f;
+        Glass.Light(c, w / 2, mid, 620f, p.Accent.WithAlpha((byte)(34 + 26 * pulse)));
+        Type.Roll(c, p, w / 2, mid, new Type.RollStyle
         {
-            var (asc, desc) = Gfx.Metrics(Glass.ClockBold, cs);
-            float cw = Glass.Width(clock, Glass.ClockBold, cs);
-            float base0 = h * 0.190f - (asc + desc) / 2;
-            cp.Shader = SKShader.CreateLinearGradient(new SKPoint(0, base0 + asc), new SKPoint(0, base0),
-                new[] { W(250), Glass.Mix(White, Glass.Tone(p.Accent, 70, 80), 0.55f) }, SKShaderTileMode.Clamp);
-            using var font = new SKFont(Glass.ClockBold, cs);
-            c.DrawText(clock, w / 2 - cw / 2, base0, font, cp);
-        }
-
-        // lyric block with a spring when the line changes
-        if (idx != _lsIdx) { _lsIdx = idx; _lsY = u * 0.9f; _lsV = 0; }
-        Glass.Spring(ref _lsY, ref _lsV, 0);
-        float ly = h * 0.535f + _lsY;
-        float size = u * 0.78f * (float)(1 + 0.015 * pulse);
-        float maxW = w * 0.82f;
-        if (idx > 0 && p.CurrentLineIndex >= 0)
-            Glass.DrawCentered(c, Glass.Fit(lines[idx - 1].Text, Glass.Semibold, u * 0.38f, maxW), w / 2, ly - u * 0.85f, Glass.Semibold, u * 0.38f, W(80));
-        var spans = p.SpansFor(idx);
-        if (p.CurrentLineIndex >= 0 && spans.Count > 0)
-        {
-            float lw = 0, sp = Glass.Width(" ", Glass.Heavy, size);
-            foreach (var s in spans) lw += Glass.Width(s.Text, Glass.Heavy, size) + sp;
-            lw -= sp;
-            float fs = lw > maxW ? size * maxW / lw : size;
-            float fw = Math.Min(lw, maxW);
-            var (a, d) = Gfx.Metrics(Glass.Heavy, fs);
-            using (new SKAutoCanvasRestore(c))
-            {
-                // soft glow behind the sung text
-                Glass.Light(c, w / 2, ly, fw * 0.55f, p.Accent.WithAlpha((byte)(40 + 50 * pulse)));
-            }
-            Glass.Karaoke(c, spans, p.Position, w / 2 - fw / 2, ly - (a + d) / 2, Glass.Heavy, fs, White, W(95));
-        }
-        else Glass.DrawCentered(c, "♪", w / 2, ly, Glass.Heavy, size, W(150));
-        if (idx + 1 < lines.Count)
-            Glass.DrawCentered(c, Glass.Fit(lines[idx + 1].Text, Glass.Semibold, u * 0.42f, maxW), w / 2, ly + u * 0.9f, Glass.Semibold, u * 0.42f, W(120));
-
-        // glass now-playing widget
-        HitsLive = false; // re-armed by the widget draw below, only while it is on screen
-        NowPlayingWidget(c, p, w, h, frost, new SKRect(w / 2 - Math.Min(w * 0.46f, u * 9.2f) / 2, h * 0.70f,
-            w / 2 + Math.Min(w * 0.46f, u * 9.2f) / 2, h * 0.70f + u * 2.15f), t);
-
-        // home indicator
+            Face = Gfx.Bold, Size = 92f, MaxW = Math.Min(w * 0.84f, 1620f), Rows = 2, Context = 0.42f, Gap = 30f, MaxH = 212f,
+            Unsung = Stage.White(0.40f), Past = Stage.White(0.34f), Next = Stage.White(0.50f)
+        });
+        NowPlayingWidget(c, p, w, h, SKRect.Create(w / 2 - ww / 2, top, ww, wh), t);
         using var hi = new SKPaint { IsAntialias = true, Color = W(200) };
-        c.DrawRoundRect(new SKRect(w / 2 - u * 1.3f, h - u * 0.32f, w / 2 + u * 1.3f, h - u * 0.24f), u * 0.04f, u * 0.04f, hi);
+        c.DrawRoundRect(SKRect.Create(w / 2 - 130f, h - 22f, 260f, 7f), 3.5f, 3.5f, hi);
     }
 
-    public static void NowPlayingWidget(SKCanvas c, Player p, float w, float h, SKImage? frost, SKRect r, double t)
+    public static void NowPlayingWidget(SKCanvas c, Player p, float w, float h, SKRect r, double t)
     {
         var snap = p.Snapshot;
         if (snap == null) return;
-        float pad = r.Height * 0.14f;
-        Glass.Panel(c, r, r.Height * 0.2f, w, h, frost, Glass.Tone(p.Accent, 60, 70));
-        float art = r.Height * 0.5f;
+        const float pad = 26f;
+        Glass.Panel(c, r, 48f, w, h, Glass.FrostedCover(p.Cover, w, h), Glass.Tone(p.Accent, 60, 70), 1f, true, 1.1f);
+        float art = r.Height - pad * 2;
         var artR = SKRect.Create(r.Left + pad, r.Top + pad, art, art);
-        Glass.Artwork(c, p.Cover, artR, art * 0.16f, p.Accent);
-        float tx = artR.Right + pad * 0.8f;
-        float rightLimit = r.Right - pad - art * 0.5f;
-        float ts = r.Height * 0.115f;
-        Glass.Draw(c, Glass.Fit(snap.Title, Glass.Semibold, ts, rightLimit - tx), tx, artR.Top + art * 0.42f, Glass.Semibold, ts, White);
-        Glass.Draw(c, Glass.Fit(snap.Artist, Glass.Text, ts * 0.92f, rightLimit - tx), tx, artR.Top + art * 0.84f, Glass.Text, ts * 0.92f, W(165));
-        // live "now playing" bars
-        float bx = r.Right - pad - art * 0.42f, by = artR.MidY;
-        using (var bp = new SKPaint { IsAntialias = true, Color = Glass.Tone(p.Accent, 80, 72) })
+        Glass.Artwork(c, p.Cover, artR, 26f, Glass.Tone(p.Accent, 60, 42));
+        float x0 = artR.Right + 32f, x1 = r.Right - 38f;
+        float live = Stage.S.Spring("bars", snap.Playing ? 1 : 0, 60, 16);
+        Attract.Bars(c, x1 - 18f, r.Top + 60f, 38f, t, live, Glass.Tone(p.Accent, 85, 76));
+        Type.Label(c, snap.Title, x0, r.Top + 47f, Glass.Semibold, 33f, White, 0f, x1 - x0 - 70f, -0.012f);
+        Type.Label(c, snap.Artist, x0, r.Top + 87f, Glass.Text, 26f, W(168), 0f, x1 - x0 - 70f);
+        double dur = Math.Max(snap.DurationSec, 1), pos = Math.Clamp(p.Position, 0, dur);
+        var bar = new SKRect(x0, r.Top + 121f, x1, r.Top + 129f);
+        Glass.Capsule(c, bar, W(58), W(238), (float)(pos / dur));
+        Type.Label(c, Glass.Clock(pos), x0, r.Top + 156f, Glass.Semibold, 21f, W(150), 0f);
+        Type.Label(c, "-" + Glass.Clock(dur - pos), x1, r.Top + 156f, Glass.Semibold, 21f, W(150), 1f);
+
+        float gx = (x0 + x1) / 2f, gy = r.Top + 176f;
+        Button("prev", gx - 116f, 30f); Button("play", gx, 40f); Button("next", gx + 116f, 30f);
+        if (Stage.S.Main)
         {
-            for (int i = 0; i < 4; i++)
-            {
-                double amp = snap.Playing ? 0.35 + 0.65 * Math.Abs(Math.Sin(t * (3.1 + i * 1.3) + i)) : 0.25;
-                float bh = (float)(art * 0.42 * amp);
-                float x = bx + i * art * 0.11f;
-                c.DrawRoundRect(new SKRect(x, by - bh / 2, x + art * 0.065f, by + bh / 2), art * 0.03f, art * 0.03f, bp);
-            }
+            HitPrev = SKRect.Create(gx - 116f - 46f, gy - 46f, 92f, 92f);
+            HitPlay = SKRect.Create(gx - 52f, gy - 52f, 104f, 104f);
+            HitNext = SKRect.Create(gx + 116f - 46f, gy - 46f, 92f, 92f);
+            HitsSeen = true;
         }
-        // scrubber
-        float sy = artR.Bottom + pad * 0.95f;
-        double pos = p.Position, dur = Math.Max(snap.DurationSec, 1);
-        var bar = new SKRect(r.Left + pad, sy, r.Right - pad, sy + r.Height * 0.035f);
-        Glass.Capsule(c, bar, W(55), W(235), (float)(pos / dur));
-        float ls = r.Height * 0.075f;
-        Glass.Draw(c, Glass.Clock(pos), bar.Left, bar.Bottom + ls * 1.45f, Glass.Semibold, ls, W(140));
-        string rem = "-" + Glass.Clock(dur - pos);
-        Glass.Draw(c, rem, bar.Right - Glass.Width(rem, Glass.Semibold, ls), bar.Bottom + ls * 1.45f, Glass.Semibold, ls, W(140));
-        // transport
-        float gy = r.Bottom - pad * 1.25f, gs = r.Height * 0.11f;
-        Glass.Skip(c, r.MidX - gs * 2.6f, gy, gs, W(230), false);
-        Glass.Play(c, r.MidX, gy, gs * 1.1f, White, snap.Playing);
-        Glass.Skip(c, r.MidX + gs * 2.6f, gy, gs, W(230), true);
-        // generous click targets around the glyphs, in the same view coordinates
-        float hb = gs * 1.3f;
-        HitPrev = new SKRect(r.MidX - gs * 2.6f - hb, gy - hb, r.MidX - gs * 2.6f + hb, gy + hb);
-        HitPlay = new SKRect(r.MidX - hb, gy - hb, r.MidX + hb, gy + hb);
-        HitNext = new SKRect(r.MidX + gs * 2.6f - hb, gy - hb, r.MidX + gs * 2.6f + hb, gy + hb);
-        HitsLive = true;
+
+        void Button(string id, float x, float s)
+        {
+            bool hot = Stage.S.Main && Hover == id;
+            float glow = Stage.S.Spring("hot" + id, hot ? 1 : 0, 320, 34);
+            double since = Motion.Now - _pressedAt;
+            bool down = Stage.S.Main && _pressed == id && since < 0.14;
+            float z = Stage.S.Spring("press" + id, down ? 0.84f : 1f, 420, 24);
+            if (glow > 0.01f)
+                using (var bg = new SKPaint { IsAntialias = true, Color = Stage.White(0.14f * glow) }) c.DrawCircle(x, gy, 41f, bg);
+            c.Save();
+            c.Translate(x, gy);
+            c.Scale(z);
+            if (id == "play") Glass.Play(c, 0, 0, s, White, snap.Playing);
+            else Glass.Skip(c, 0, 0, s, W(236), id == "next");
+            c.Restore();
+        }
     }
 
     // ------------------------------------------------------------------ notifications
-    private static int _nIdx = -9;
-    private static float _nY, _nV, _nIn = 1;
-
     private static void Notifications(SKCanvas c, Player p, float w, float h, double t)
     {
         if (PaintBg) Glass.Wallpaper(c, p, w, h, t, 0.34f);
         if (!PaintFg) return;
         SKImage? frost = Glass.FrostedCover(p.Cover, w, h);
-        var (lines, idx) = Current(p);
-        float u = Math.Min(w / 16f, h / 9f);
-        DateTime now = DateTime.Now;
-        Glass.DrawCentered(c, now.ToString("dddd, d MMMM"), w / 2, h * 0.075f, Glass.Semibold, u * 0.32f, W(220));
-        Glass.DrawCentered(c, now.ToString("h:mm"), w / 2, h * 0.17f, Glass.ClockBold, u * 1.45f, W(240));
-
-        float cw = Math.Min(w * 0.5f, u * 9.6f), ch = u * 1.42f, gap = u * 0.16f;
-        float x0 = w / 2 - cw / 2, y0 = h * 0.30f;
-        if (idx != _nIdx) { _nIdx = idx; _nY = -(ch + gap); _nV = 0; _nIn = 0; }
-        Glass.Spring(ref _nY, ref _nV, 0, 140, 20);
-        _nIn = Math.Min(1, _nIn + 0.07f);
+        var (lines, idx) = Stage.Current(p);
         var snap = p.Snapshot!;
-        int shown = 0;
-        int maxCards = Math.Clamp((int)((h * 0.86f - y0) / (ch + gap)), 1, 4);
-        for (int k = 0; k < maxCards && idx - k >= 0; k++)
+        DateTime now = DateTime.Now;
+        Type.Label(c, now.ToString("dddd, d MMMM"), w / 2, h * 0.056f, Glass.Semibold, 36f, W(220));
+        Attract.Clock(c, now, w / 2, h * 0.156f, 168f, p.Accent);
+
+        const float cw = 1120f, pad = 28f, badge = 76f, gap = 16f;
+        float x0 = w / 2 - cw / 2, y0 = h * 0.262f, bottom = h - Stage.Foot - 12f;
+        float tx = pad + badge + 26f, tw = cw - tx - pad - 6f;
+        // Every card owns its spring, keyed by its line, so cards slide as one deck and never cross.
+        float y = y0;
+        for (int k = 0; k < 6 && idx - k >= 0; k++)
         {
             int li = idx - k;
-            float y = k == 0 ? y0 : y0 + k * (ch + gap) + _nY;
-            float fade = k == 0 ? _nIn : Math.Max(0.15f, 1 - k * 0.22f);
-            float scale = k == 0 ? 0.94f + 0.06f * (float)Gfx.Standard(_nIn) : 1 - k * 0.012f;
-            using (new SKAutoCanvasRestore(c))
+            var b = Type.Set(p.SpansFor(li), Glass.Text, 38f, tw, 2, 0f, 1.24f);
+            float ch = 74f + Math.Max(b.Height, 46f) + 22f;
+            string key = "n" + li;
+            float ty = Stage.S.Spring(key, y, 150 - k * 12, 23, k == 0 ? y0 - 56f : y);
+            float room = Math.Clamp((bottom - (ty + ch)) / 60f + 1f, 0f, 1f);
+            float show = Stage.S.Spring(key + "a", room, 120, 22, k == 0 ? 0f : room);
+            float z = k == 0 ? 0.93f + 0.07f * Math.Clamp(show, 0, 1) : 1f;
+            if (show > 0.01f)
             {
-                c.Translate(w / 2, y + ch / 2);
-                c.Scale(scale, scale);
-                c.Translate(-w / 2, -(y + ch / 2));
-                var r = SKRect.Create(x0, y, cw, ch);
-                Glass.Panel(c, r, ch * 0.24f, w, h, frost, null, fade);
-                float pad = ch * 0.17f;
-                var badge = SKRect.Create(r.Left + pad, r.Top + pad, ch * 0.34f, ch * 0.34f);
-                Glass.AppBadge(c, badge, p.Accent, p.Accent2);
-                float fs = ch * 0.135f;
-                byte A(int a) => (byte)(a * fade);
-                Glass.Draw(c, "LYRAH", badge.Right + pad * 0.6f, badge.MidY + fs * 0.36f, Glass.Semibold, fs * 0.9f, W(A(160)));
-                string when = k == 0 ? "now" : Glass.Clock(lines[li].Start);
-                Glass.Draw(c, when, r.Right - pad - Glass.Width(when, Glass.Text, fs * 0.9f), badge.MidY + fs * 0.36f, Glass.Text, fs * 0.9f, W(A(140)));
-                float tx = r.Left + pad;
-                float titleY = badge.Bottom + fs * 1.55f;
-                Glass.Draw(c, Glass.Fit(snap.Title + " · " + snap.Artist, Glass.Semibold, fs * 1.1f, cw - pad * 2), tx, titleY, Glass.Semibold, fs * 1.1f, W(A(245)));
-                float bodyY = titleY + fs * 1.55f;
-                if (k == 0 && p.CurrentLineIndex >= 0)
-                    Glass.Karaoke(c, p.SpansFor(li), p.Position, tx, bodyY, Glass.Text, fs * 1.18f, W(A(255)), W(A(120)), cw - pad * 2);
-                else
-                    Glass.Draw(c, Glass.Fit(lines[li].Text, Glass.Text, fs * 1.18f, cw - pad * 2), tx, bodyY, Glass.Text, fs * 1.18f, W(A(215)));
+                float dim = 1f - k * 0.13f;
+                var r = SKRect.Create(x0, ty, cw, ch);
+                c.Save();
+                c.Translate(r.MidX, r.MidY); c.Scale(z); c.Translate(-r.MidX, -r.MidY);
+                Glass.Panel(c, r, 36f, w, h, frost, White, Math.Min(1f, show), k < 2, 0.9f);
+                float o = Math.Min(1f, show) * dim;
+                var icon = SKRect.Create(r.Left + pad, r.MidY - badge / 2, badge, badge);
+                using (new SKAutoCanvasRestore(c))
+                {
+                    if (o < 0.99f) { using var lp = new SKPaint { Color = Stage.White(o) }; c.SaveLayer(SKRect.Inflate(icon, 6, 6), lp); }
+                    Glass.AppBadge(c, icon, p.Accent, p.Accent2);
+                }
+                Type.Label(c, snap.Title + "  ·  " + snap.Artist, r.Left + tx, r.Top + 42f, Glass.Semibold, 25f, Stage.White(0.72f * o), 0f, tw - 130f);
+                Type.Label(c, k == 0 ? "now" : Ago(p.Position - lines[li].Start), r.Right - pad, r.Top + 42f, Glass.Text, 23f, Stage.White(0.55f * o), 1f);
+                if (b.Words.Length == 0) Type.Break(c, r.Left + tx + 40f, r.Top + 86f, 6f, p, li, Stage.White(o));
+                else if (k == 0) Type.Fill(c, b, r.Left + tx, r.Top + 66f, p.CurrentLineIndex < 0 ? -1 : p.Position, Stage.White(o), Stage.White(0.42f * o), 0f);
+                else Type.Flat(c, b, r.Left + tx, r.Top + 66f, Stage.White(0.92f * o));
+                c.Restore();
             }
-            shown++;
+            y += ch + gap;
+            if (y > bottom + 40f) break;
         }
-        // collapsed stack slivers under the last card
-        float sy = y0 + shown * (ch + gap) - gap + u * 0.02f;
-        for (int i = 0; i < 2 && idx - shown - i >= 0 && sy + u * 0.3f < h * 0.89f; i++)
-        {
-            var r = new SKRect(x0 + u * (0.3f + i * 0.3f), sy + i * u * 0.12f, x0 + cw - u * (0.3f + i * 0.3f), sy + i * u * 0.12f + u * 0.16f);
-            Glass.Panel(c, r, u * 0.08f, w, h, frost, null, 0.7f - i * 0.25f, false);
-        }
-        // upcoming line, quietly
-        if (idx + 1 < lines.Count)
-            Glass.DrawCentered(c, "Up next · " + Glass.Fit(lines[idx + 1].Text, Glass.Text, u * 0.3f, cw), w / 2, h * 0.93f, Glass.Text, u * 0.3f, W(140));
+
+        static string Ago(double s) => s < 60 ? $"{Math.Max(1, (int)s)}s ago" : $"{(int)(s / 60)}m ago";
     }
 
     // ------------------------------------------------------------------ maps
+    private const float Tile = 250f;
+    private static List<LyricLine>? _routeFor;
+    private static SKPoint[] _route = Array.Empty<SKPoint>();
+
+    /// <summary>One leg per lyric line along the street grid. Turns happen exactly on line changes.</summary>
+    private static SKPoint[] Route(List<LyricLine> lines)
+    {
+        if (ReferenceEquals(_routeFor, lines)) return _route;
+        var pts = new SKPoint[lines.Count + 6];
+        int x = 0, y = 0;
+        for (int i = 0; i < pts.Length; i++)
+        {
+            pts[i] = new SKPoint(x * Tile, y * Tile);
+            int hash = Hash(i, 71);
+            if (i % 2 == 0) y -= 3 + hash % 2;
+            else x += (hash % 3 == 0 ? -1 : 1) * (2 + hash % 2);
+        }
+        _routeFor = lines;
+        return _route = pts;
+    }
+
+    private static int Hash(int a, int b)
+    {
+        unchecked { uint v = (uint)(a * 73856093) ^ (uint)(b * 19349663); v ^= v >> 13; v *= 0x5bd1e995; v ^= v >> 15; return (int)(v & 0xFFFFFF); }
+    }
+
+    private static readonly SKPath Blocks = new(), Parks = new(), Water = new();
+
     private static void Maps(SKCanvas c, Player p, float w, float h, double t)
     {
-        var (lines, idx) = Current(p);
+        var (lines, idx) = Stage.Current(p);
         var snap = p.Snapshot!;
-        float u = Math.Min(w / 16f, h / 9f);
         double pos = p.Position;
+        var route = Route(lines);
+        double legStart = lines[idx].Start, legEnd = idx + 1 < lines.Count ? lines[idx + 1].Start : Math.Max(legStart + 4, snap.DurationSec);
+        float leg = p.CurrentLineIndex < 0 ? 0f : (float)Math.Clamp((pos - legStart) / Math.Max(0.3, legEnd - legStart), 0, 1);
+        SKColor blue = Glass.Tone(p.Accent, 88, 60);
         if (PaintBg)
         {
-        // map canvas
-        using (var bg = new SKPaint { Color = new SKColor(28, 32, 40) }) c.DrawRect(0, 0, w, h, bg);
-        int seed = (snap.TrackId ?? snap.Title).GetHashCode();
-        var rnd = new Random(seed);
-        float travel = (float)(pos * u * 0.55f);
-        using (new SKAutoCanvasRestore(c))
-        {
-            c.Translate(w / 2, h * 0.7f);
-            c.RotateDegrees(-14 + (float)Math.Sin(pos * 0.05) * 6);
-            c.Translate(0, travel % (u * 40));
-            float span = Math.Max(w, h) * 1.6f;
-            // parks + water
-            for (int i = 0; i < 9; i++)
+            SKPoint a = route[idx], b = route[idx + 1];
+            var at = new SKPoint(a.X + (b.X - a.X) * leg, a.Y + (b.Y - a.Y) * leg);
+            float want = (float)(Math.Atan2(b.X - a.X, -(b.Y - a.Y)) * 180 / Math.PI);
+            float head = Stage.S.Spring("head", want, 26, 9.5f);
+            float px = w / 2, py = h * 0.665f;
+            c.DrawColor(new SKColor(46, 52, 64));
+            c.Save();
+            c.Translate(px, py);
+            c.RotateDegrees(-head);
+            c.Translate(-at.X, -at.Y);
+            float reach = (float)Math.Sqrt(w * w + h * h) * 0.62f;
+            int i0 = (int)Math.Floor((at.X - reach) / Tile), i1 = (int)Math.Ceiling((at.X + reach) / Tile);
+            int j0 = (int)Math.Floor((at.Y - reach) / Tile), j1 = (int)Math.Ceiling((at.Y + reach) / Tile);
+            Blocks.Rewind(); Parks.Rewind(); Water.Rewind();
+            for (int i = i0; i < i1; i++)
+                for (int j = j0; j < j1; j++)
+                {
+                    int k = Hash(i, j);
+                    const float road = 17f;
+                    float x = i * Tile + road, y = j * Tile + road, s = Tile - road * 2;
+                    if (k % 17 == 0) { Parks.AddRoundRect(SKRect.Create(x, y, s, s), 26, 26); continue; }
+                    if (k % 23 == 1) { Water.AddRoundRect(SKRect.Create(x, y, s, s), 40, 40); continue; }
+                    const float lane = 5f;
+                    float cx = x + s * (0.38f + 0.24f * ((k >> 5) % 100) / 100f), cy = y + s * (0.38f + 0.24f * ((k >> 9) % 100) / 100f);
+                    if (k % 3 == 0) { Blocks.AddRoundRect(new SKRect(x, y, cx - lane, y + s), 10, 10); Blocks.AddRoundRect(new SKRect(cx + lane, y, x + s, y + s), 10, 10); }
+                    else if (k % 3 == 1) { Blocks.AddRoundRect(new SKRect(x, y, x + s, cy - lane), 10, 10); Blocks.AddRoundRect(new SKRect(x, cy + lane, x + s, y + s), 10, 10); }
+                    else
+                    {
+                        Blocks.AddRoundRect(new SKRect(x, y, cx - lane, cy - lane), 10, 10); Blocks.AddRoundRect(new SKRect(cx + lane, y, x + s, cy - lane), 10, 10);
+                        Blocks.AddRoundRect(new SKRect(x, cy + lane, cx - lane, y + s), 10, 10); Blocks.AddRoundRect(new SKRect(cx + lane, cy + lane, x + s, y + s), 10, 10);
+                    }
+                }
+            using (var f = new SKPaint { IsAntialias = true })
             {
-                float px = (float)(rnd.NextDouble() - 0.5) * span, py = (float)(rnd.NextDouble() - 0.8) * span * 1.4f;
-                float pr = u * (1.2f + (float)rnd.NextDouble() * 2.4f);
-                var park = i % 3 == 0 ? new SKColor(38, 70, 110) : Glass.Mix(new SKColor(40, 74, 52), Glass.Tone(p.Accent, 40, 30), 0.3f);
-                using var pp = new SKPaint { IsAntialias = true, Color = park };
-                c.DrawRoundRect(SKRect.Create(px, py, pr * 2.2f, pr * 1.4f), pr * 0.5f, pr * 0.5f, pp);
+                f.Color = new SKColor(30, 34, 43); c.DrawPath(Blocks, f);
+                f.Color = new SKColor(35, 66, 52); c.DrawPath(Parks, f);
+                f.Color = new SKColor(28, 58, 92); c.DrawPath(Water, f);
             }
-            using var minor = new SKPaint { IsAntialias = true, Color = new SKColor(52, 58, 70), StrokeWidth = u * 0.07f, Style = SKPaintStyle.Stroke };
-            using var major = new SKPaint { IsAntialias = true, Color = new SKColor(78, 86, 102), StrokeWidth = u * 0.16f, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round };
-            float step = u * 1.6f;
-            for (float x = -span; x < span; x += step)
-                c.DrawLine(x + (float)rnd.NextDouble() * step * 0.3f, -span * 1.5f, x, span, Math.Abs((int)(x / step)) % 4 == 0 ? major : minor);
-            for (float y = -span * 1.5f; y < span; y += step * 1.15f)
-                c.DrawLine(-span, y, span, y + (float)rnd.NextDouble() * step * 0.4f, Math.Abs((int)(y / step)) % 5 == 0 ? major : minor);
-            // route
-            using var route = new SKPath();
-            route.MoveTo(0, span);
-            route.LineTo(0, 0 - travel % (u * 40));
-            float yy = -travel % (u * 40);
-            for (int i = 0; i < 8; i++)
+            using (var ahead = new SKPath())
+            using (var done = new SKPath())
             {
-                yy -= u * (3 + i % 3);
-                route.LineTo((i % 2 == 0 ? 1 : -1) * u * (i % 3) * 1.6f, yy);
+                int from = Math.Max(0, idx - 2), to = Math.Min(route.Length - 1, idx + 5);
+                done.MoveTo(route[from]);
+                for (int i = from + 1; i <= idx; i++) done.LineTo(route[i]);
+                done.LineTo(at);
+                ahead.MoveTo(at);
+                for (int i = idx + 1; i <= to; i++) ahead.LineTo(route[i]);
+                using var corner = SKPathEffect.CreateCorner(34f);
+                using var s = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round, PathEffect = corner };
+                s.StrokeWidth = 22f; s.Color = new SKColor(96, 104, 120); c.DrawPath(done, s);
+                s.StrokeWidth = 34f; s.Color = Glass.Tone(p.Accent, 80, 32); c.DrawPath(ahead, s);
+                s.StrokeWidth = 24f; s.Color = blue; c.DrawPath(ahead, s);
             }
-            using var glow = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = u * 0.5f, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round, Color = Glass.Tone(p.Accent, 90, 55).WithAlpha(90), MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Soft.Cap(u * 0.2f)) };
-            c.DrawPath(route, glow);
-            using var line = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = u * 0.26f, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round, Color = Glass.Tone(p.Accent, 90, 58) };
-            c.DrawPath(route, line);
-        }
-        // puck
-        float pxc = w / 2, pyc = h * 0.7f;
-        Glass.Light(c, pxc, pyc, u * 1.2f, Glass.Tone(p.Accent, 90, 60).WithAlpha(90));
-        using (var pk = new SKPaint { IsAntialias = true, Color = White }) c.DrawCircle(pxc, pyc, u * 0.36f, pk);
-        using (var pk = new SKPaint { IsAntialias = true, Color = Glass.Tone(p.Accent, 90, 50) })
-        {
-            using var arrow = new SKPath();
-            arrow.MoveTo(pxc, pyc - u * 0.24f); arrow.LineTo(pxc + u * 0.17f, pyc + u * 0.17f);
-            arrow.LineTo(pxc, pyc + u * 0.08f); arrow.LineTo(pxc - u * 0.17f, pyc + u * 0.17f); arrow.Close();
-            c.DrawPath(arrow, pk);
-        }
-
+            c.Restore();
+            Glass.Vignette(c, w, h, 0f, 0.55f);
+            float beat = Motion.Reduced ? 0.4f : (float)(t * 0.5 % 1.0);
+            using (var halo = new SKPaint { IsAntialias = true, Color = blue.WithAlpha((byte)(80 * (1 - beat))) }) c.DrawCircle(px, py, 46f + 62f * Motion.OutCubic(beat), halo);
+            Soft.Shadow(c, SKRect.Create(px - 40, py - 40, 80, 80), 40, 120, 9, 6);
+            using (var pk = new SKPaint { IsAntialias = true, Color = White }) c.DrawCircle(px, py, 42f, pk);
+            using (var pk = new SKPaint { IsAntialias = true, Color = Glass.Tone(p.Accent, 88, 50) })
+            using (var arrow = new SKPath())
+            {
+                arrow.MoveTo(px, py - 25f); arrow.LineTo(px + 19f, py + 19f); arrow.LineTo(px, py + 9f); arrow.LineTo(px - 19f, py + 19f); arrow.Close();
+                c.DrawPath(arrow, pk);
+            }
         }
         if (!PaintFg) return;
 
-        // instruction banner
-        float bw = Math.Min(w * 0.62f, u * 11), bh = u * 2.0f;
-        var br = SKRect.Create(w / 2 - bw / 2, h * 0.05f, bw, bh);
-        Glass.Panel(c, br, u * 0.42f, w, h, null, Glass.Tone(p.Accent, 55, 32), 1, true, 2.4f);
-        double next = idx + 1 < lines.Count ? lines[idx + 1].Start : snap.DurationSec;
-        double secs = Math.Max(0, next - pos);
-        int metres = (int)Math.Round(secs * 25 / 10.0) * 10;
-        string dist = metres >= 1000 ? $"{metres / 1000.0:0.0} km" : $"{metres} m";
-        float pad = u * 0.4f;
-        TurnArrow(c, br.Left + pad + u * 0.55f, br.Top + bh * 0.5f, u * 0.95f, idx % 3);
-        float tx = br.Left + pad + u * 1.45f;
-        Glass.Draw(c, dist, tx, br.Top + bh * 0.42f, Glass.Heavy, u * 0.62f, White);
-        if (p.CurrentLineIndex >= 0)
-            Glass.Karaoke(c, p.SpansFor(idx), pos, tx, br.Top + bh * 0.78f, Glass.Semibold, u * 0.44f, White, W(130), br.Right - pad - tx);
-        else
-            Glass.Draw(c, "Head out with the music", tx, br.Top + bh * 0.78f, Glass.Semibold, u * 0.44f, W(200));
-        if (idx + 1 < lines.Count)
+        const float bw = 1240f;
+        int turn = Turn(route, idx), metres = (int)(Math.Max(0, legEnd - pos) * 25 / 10.0) * 10;
+        SKColor sign = Glass.Tone(p.Accent, 55, 27);
+        var text = Type.Set(p.SpansFor(idx), Gfx.Bold, 62f, bw - 270f, 2, 0f, 1.14f);
+        float textH = Math.Max(text.Height, 72f), bh = Stage.S.Spring("bh", textH + 112f, 220, 28);
+        var br = SKRect.Create(w / 2 - bw / 2, 48f, bw, bh);
+        bool then = idx + 1 < lines.Count && lines[idx + 1].Text.Trim().Length > 0;
+        if (then)
         {
-            var thenR = SKRect.Create(br.Left + u * 0.2f, br.Bottom - u * 0.05f, Math.Min(bw * 0.7f, u * 7), u * 0.62f);
-            Glass.Panel(c, thenR, u * 0.2f, w, h, null, Glass.Tone(p.Accent, 55, 22), 1, false, 2.4f);
-            Glass.Draw(c, "Then", thenR.Left + u * 0.25f, thenR.MidY + u * 0.1f, Glass.Semibold, u * 0.27f, W(170));
-            TurnArrow(c, thenR.Left + u * 1.1f, thenR.MidY, u * 0.32f, (idx + 1) % 3);
-            Glass.Draw(c, Glass.Fit(lines[idx + 1].Text, Glass.Text, u * 0.27f, thenR.Width - u * 1.7f), thenR.Left + u * 1.45f, thenR.MidY + u * 0.1f, Glass.Text, u * 0.27f, W(220));
+            string nextText = lines[idx + 1].Text;
+            float nw = Math.Min(bw - 120f, Type.LabelWidth(nextText, Glass.Text, 28f, bw - 330f) + 210f);
+            nw = Stage.S.Spring("nw", nw, 200, 28);
+            var nr = SKRect.Create(br.Left + 40f, br.Bottom - 40f, nw, 104f);
+            Solid(c, nr, 28f, Glass.Mix(sign, SKColors.Black, 0.38f));
+            float ny = nr.Bottom - 32f;
+            Type.Label(c, "Then", nr.Left + 30f, ny, Glass.Semibold, 28f, W(170), 0f);
+            TurnArrow(c, nr.Left + 128f, ny, 34f, Turn(route, idx + 1));
+            Type.Label(c, nextText, nr.Left + 166f, ny, Glass.Text, 28f, W(225), 0f, nw - 190f);
         }
+        Solid(c, br, 44f, sign);
+        TurnArrow(c, br.Left + 110f, br.MidY, 104f, turn);
+        Type.Label(c, metres >= 1000 ? $"{metres / 1000.0:0.0} km" : $"{metres} m", br.Left + 212f, br.Top + 50f, Glass.Semibold, 36f, W(200), 0f, tracking: -0.01f);
+        float ty = br.Top + 78f + (textH - text.Height) / 2f, ein = Stage.S.Ease(0.5);
+        if (text.Words.Length == 0) Type.Break(c, br.Left + 246f, br.Top + 78f + textH / 2f, 8f, p, idx, White);
+        else Type.Fill(c, text, br.Left + 212f + (1 - ein) * 26f, ty, p.CurrentLineIndex < 0 ? -1 : pos, White.Fade(ein), W(118).Fade(ein), 0.03f);
 
-        // arrival card
         double left = Math.Max(0, snap.DurationSec - pos);
-        var ar = SKRect.Create(w / 2 - bw / 2, h - u * 1.75f, bw, u * 1.35f);
-        Glass.Panel(c, ar, u * 0.42f, w, h, null, new SKColor(40, 40, 48), 1, true, 2.0f);
-        float col = ar.Width / 3;
-        void Stat(int i, string big, string small)
+        var ar = SKRect.Create(w / 2 - bw / 2, h - Stage.Foot - 142f, bw, 130f);
+        Solid(c, ar, 40f, new SKColor(26, 28, 36));
+        Stat(ar.Left + 48f, DateTime.Now.AddSeconds(left).ToString("h:mm"), "arrival");
+        Stat(ar.Left + 268f, Glass.Clock(left), "to go");
+        float art = 82f;
+        Glass.Artwork(c, p.Cover, SKRect.Create(ar.Right - 24f - art, ar.MidY - art / 2, art, art), 20f, Glass.Tone(p.Accent, 60, 42));
+        float mx = ar.Right - 24f - art - 24f;
+        Type.Label(c, snap.Title, mx, ar.Top + 48f, Glass.Semibold, 32f, White, 1f, 560f);
+        Type.Label(c, snap.Artist, mx, ar.Top + 88f, Glass.Text, 25f, W(160), 1f, 560f);
+
+        void Stat(float x, string big, string small)
         {
-            float cx = ar.Left + col * i + col / 2;
-            Glass.DrawCentered(c, big, cx, ar.Top + ar.Height * 0.4f, Glass.Heavy, u * 0.46f, White);
-            Glass.DrawCentered(c, small, cx, ar.Top + ar.Height * 0.72f, Glass.Text, u * 0.26f, W(150));
+            Type.Label(c, big, x, ar.Top + 50f, Glass.Semibold, 46f, White, 0f, tracking: -0.025f);
+            Type.Label(c, small, x, ar.Top + 94f, Glass.Text, 25f, W(160), 0f);
         }
-        Stat(0, DateTime.Now.AddSeconds(left).ToString("h:mm"), "arrival");
-        Stat(1, Glass.Clock(left), "min left");
-        Stat(2, Glass.Fit(snap.Title, Glass.Heavy, u * 0.46f, col - u * 0.3f), Glass.Fit(snap.Artist, Glass.Text, u * 0.26f, col - u * 0.3f));
+    }
+
+    /// <summary>0 straight on, 1 right, 2 left at the end of leg <paramref name="i"/>.</summary>
+    private static int Turn(SKPoint[] r, int i)
+    {
+        if (i + 2 >= r.Length) return 0;
+        float ax = r[i + 1].X - r[i].X, ay = r[i + 1].Y - r[i].Y, bx = r[i + 2].X - r[i + 1].X, by = r[i + 2].Y - r[i + 1].Y;
+        float cross = ax * by - ay * bx;
+        return Math.Abs(cross) < 1 ? 0 : cross > 0 ? 1 : 2;
+    }
+
+    private static void Solid(SKCanvas c, SKRect r, float radius, SKColor color)
+    {
+        Soft.Shadow(c, r, radius, 110, 12, 10);
+        using var p = new SKPaint { IsAntialias = true, Color = color };
+        Glass.DrawSquircle(c, r, radius, p);
+        p.Style = SKPaintStyle.Stroke; p.StrokeWidth = 1.5f; p.Color = W(26);
+        Glass.DrawSquircle(c, SKRect.Inflate(r, -0.75f, -0.75f), radius, p);
     }
 
     private static void TurnArrow(SKCanvas c, float cx, float cy, float s, int kind)
@@ -369,104 +375,90 @@ internal static class NativeStyles
     }
 
     // ------------------------------------------------------------------ wallet
-    private static int _wIdx = -9;
-    private static float _wY, _wV;
-
     private static void Wallet(SKCanvas c, Player p, float w, float h, double pulse, double t)
     {
         if (PaintBg) Glass.Wallpaper(c, p, w, h, t, 0.55f);
         if (!PaintFg) return;
-        SKImage? frost = Glass.FrostedCover(p.Cover, w, h);
-        var (lines, idx) = Current(p);
+        var (lines, idx) = Stage.Current(p);
         var snap = p.Snapshot!;
-        float u = Math.Min(w / 16f, h / 9f);
-        float cw = Math.Min(w * 0.36f, u * 7.4f), ch = cw / 1.586f;
-        float cx = w * 0.3f - cw / 2 + w * 0.02f, cy = h / 2 - ch / 2;
-        if (w < h * 1.3f) { cx = w / 2 - cw / 2; cy = h * 0.08f; }
-        var card = SKRect.Create(cx, cy, cw, ch);
-        float rad = ch * 0.075f;
-        // tilt with the beat
-        using (new SKAutoCanvasRestore(c))
+        const float cw = 760f, ch = 479f, lw = 860f;
+        bool tall = w < h * 1.3f;
+        float left = tall ? w / 2 - cw / 2 : w / 2 - (cw + 96f + lw) / 2, lx = tall ? w / 2 - lw / 2 : left + cw + 96f;
+        float mid = (h - Stage.Foot) / 2f + 14f;
+        var card = SKRect.Create(left, tall ? 120f : mid - ch / 2, cw, ch);
+        const float rad = 40f, pad = 44f;
+        Soft.Shadow(c, card, rad, 170, 12, 30);
+        c.Save();
+        Glass.ClipSquircle(c, card, rad);
+        using (var g = new SKPaint { IsDither = true })
         {
-            using (var sh = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 140), MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Soft.Cap(u * 0.45f)) })
-                c.DrawRoundRect(SKRect.Create(card.Left, card.Top + u * 0.3f, cw, ch), rad, rad, sh);
-            c.ClipRoundRect(new SKRoundRect(card, rad, rad), SKClipOperation.Intersect, true);
-            using (var g = new SKPaint { IsAntialias = true })
+            g.Shader = SKShader.CreateLinearGradient(new SKPoint(card.Left, card.Top), new SKPoint(card.Right, card.Bottom),
+                new[] { Glass.Tone(p.Accent, 72, 54), Glass.Tone(p.Accent2, 70, 38), Glass.Tone(p.Accent, 65, 18) }, new[] { 0f, 0.55f, 1f }, SKShaderTileMode.Clamp);
+            c.DrawRect(card, g);
+        }
+        using (var gl = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.2f, Color = W(17) })
+            for (int i = 0; i < 22; i++) c.DrawCircle(card.Right - 60f, card.Bottom + 40f, 130f + i * 27f, gl);
+        if (!Motion.Reduced)
+            using (var holo = new SKPaint { BlendMode = SKBlendMode.Screen })
             {
-                g.Shader = SKShader.CreateLinearGradient(new SKPoint(card.Left, card.Top), new SKPoint(card.Right, card.Bottom),
-                    new[] { Glass.Tone(p.Accent, 85, 58), Glass.Tone(p.Accent2, 85, 42), Glass.Tone(p.Accent, 70, 22) }, new[] { 0f, 0.55f, 1f }, SKShaderTileMode.Clamp);
-                c.DrawRect(card, g);
-            }
-            // fine guilloché lines
-            using (var gl = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1, Color = W(18) })
-                for (int i = 0; i < 26; i++)
-                    c.DrawCircle(card.Right - cw * 0.1f, card.Bottom + ch * 0.1f, ch * (0.3f + i * 0.06f), gl);
-            // holographic sweep
-            float sweep = (float)((t * 0.18) % 1.6 - 0.3);
-            using (var holo = new SKPaint { IsAntialias = true, BlendMode = SKBlendMode.Screen })
-            {
-                float sx = card.Left + cw * sweep;
-                holo.Shader = SKShader.CreateLinearGradient(new SKPoint(sx - cw * 0.3f, card.Top), new SKPoint(sx + cw * 0.3f, card.Bottom),
-                    new[] { SKColors.Transparent, new SKColor(160, 255, 240, (byte)(40 + 40 * pulse)), new SKColor(255, 170, 255, (byte)(40 + 40 * pulse)), SKColors.Transparent },
-                    new[] { 0f, 0.45f, 0.55f, 1f }, SKShaderTileMode.Clamp);
+                float sx = card.Left + cw * (float)(t * 0.11 % 2.4 - 0.7);
+                holo.Shader = SKShader.CreateLinearGradient(new SKPoint(sx - 260, card.Top), new SKPoint(sx + 260, card.Bottom),
+                    new[] { SKColors.Transparent, W(34), SKColors.Transparent }, new[] { 0f, 0.5f, 1f }, SKShaderTileMode.Clamp);
                 c.DrawRect(card, holo);
             }
-            float pad = ch * 0.1f;
-            Glass.AppBadge(c, SKRect.Create(card.Left + pad, card.Top + pad, ch * 0.13f, ch * 0.13f), White.WithAlpha(90), White.WithAlpha(40));
-            Glass.Draw(c, "LyrAh Pass", card.Left + pad + ch * 0.17f, card.Top + pad + ch * 0.1f, Glass.Semibold, ch * 0.08f, White);
-            // contactless arcs
-            using (var arc = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = ch * 0.018f, Color = W(220), StrokeCap = SKStrokeCap.Round })
-                for (int i = 0; i < 3; i++)
-                {
-                    float r0 = ch * (0.035f + i * 0.03f);
-                    float ax = card.Right - pad - ch * 0.1f, ay = card.Top + pad + ch * 0.065f;
-                    c.DrawArc(new SKRect(ax - r0, ay - r0, ax + r0, ay + r0), -50, 100, false, arc);
-                }
-            Glass.Draw(c, "NOW PLAYING", card.Left + pad, card.Top + ch * 0.52f, Glass.Semibold, ch * 0.055f, W(190));
-            Glass.Draw(c, Glass.Fit(snap.Title, Glass.Heavy, ch * 0.13f, cw - pad * 2), card.Left + pad, card.Top + ch * 0.68f, Glass.Heavy, ch * 0.13f, White);
-            Glass.Draw(c, Glass.Fit(snap.Artist, Glass.Semibold, ch * 0.065f, cw * 0.6f), card.Left + pad, card.Bottom - pad, Glass.Semibold, ch * 0.065f, W(220));
-            string num = "•••• " + Glass.Clock(snap.DurationSec);
-            Glass.Draw(c, num, card.Right - pad - Glass.Width(num, Glass.Semibold, ch * 0.065f), card.Bottom - pad, Glass.Semibold, ch * 0.065f, W(220));
-        }
-
-        // transactions list
-        float lx = w * 0.56f, lw = Math.Min(w * 0.38f, u * 8);
-        float ly = h * 0.2f;
-        if (w < h * 1.3f) { lx = w / 2 - lw / 2; ly = card.Bottom + u * 0.7f; }
-        Glass.Draw(c, "Latest Lines", lx, ly, Glass.Heavy, u * 0.5f, White);
-        float rowH = u * 1.05f;
-        int rows = Math.Min(5, idx + 1);
-        if (idx != _wIdx) { _wIdx = idx; _wY = -rowH; _wV = 0; }
-        Glass.Spring(ref _wY, ref _wV, 0, 160, 22);
-        var group = SKRect.Create(lx, ly + u * 0.35f, lw, rowH * Math.Max(1, rows));
-        Glass.Panel(c, group, u * 0.32f, w, h, frost);
-        using (new SKAutoCanvasRestore(c))
-        {
-            c.ClipRoundRect(new SKRoundRect(group, u * 0.32f, u * 0.32f), SKClipOperation.Intersect, true);
-            for (int k = 0; k < rows; k++)
+        c.Restore();
+        using (var edge = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f, Color = W(48) })
+            Glass.DrawSquircle(c, SKRect.Inflate(card, -0.75f, -0.75f), rad, edge);
+        Glass.Note(c, card.Left + pad + 17f, card.Top + pad + 20f, 36f, White);
+        Type.Label(c, "LyrAh Pass", card.Left + pad + 56f, card.Top + pad + 20f, Glass.Semibold, 34f, White, 0f);
+        using (var arc = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 5f, Color = W(225), StrokeCap = SKStrokeCap.Round })
+            for (int i = 0; i < 3; i++)
             {
-                int li = idx - k;
-                float ry = k == 0 ? group.Top : group.Top + k * rowH + _wY;
-                float ipad = u * 0.28f;
-                float ic = rowH * 0.56f;
-                var icon = SKRect.Create(group.Left + ipad, ry + (rowH - ic) / 2, ic, ic);
-                using (var ip = new SKPaint { IsAntialias = true, Color = Glass.Tone(k % 2 == 0 ? p.Accent : p.Accent2, 75, 52) })
-                    c.DrawOval(icon, ip);
-                Glass.Note(c, icon.MidX - ic * 0.05f, icon.MidY, ic * 0.5f, White);
-                float tx = icon.Right + ipad * 0.8f;
-                string amt = "+" + lines[li].Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
-                float amtW = Glass.Width(amt, Glass.Semibold, u * 0.32f);
-                float maxT = group.Right - ipad - amtW - u * 0.3f - tx;
-                if (k == 0 && p.CurrentLineIndex >= 0)
-                    Glass.Karaoke(c, p.SpansFor(li), p.Position, tx, ry + rowH * 0.45f, Glass.Semibold, u * 0.32f, White, W(130), maxT);
-                else
-                    Glass.Draw(c, Glass.Fit(lines[li].Text, Glass.Semibold, u * 0.32f, maxT), tx, ry + rowH * 0.45f, Glass.Semibold, u * 0.32f, W(225));
-                Glass.Draw(c, k == 0 ? "Sung just now" : "At " + Glass.Clock(lines[li].Start), tx, ry + rowH * 0.76f, Glass.Text, u * 0.25f, W(140));
-                Glass.Draw(c, amt, group.Right - ipad - amtW, ry + rowH * 0.58f, Glass.Semibold, u * 0.32f, k == 0 ? Glass.Tone(p.Accent, 90, 75) : W(200));
-                if (k < rows - 1)
-                    using (var sep = new SKPaint { Color = W(28), StrokeWidth = 1 })
-                        c.DrawLine(tx, ry + rowH, group.Right, ry + rowH, sep);
+                float r0 = 13f + i * 12f, ax = card.Right - pad - 38f, ay = card.Top + pad + 20f;
+                c.DrawArc(new SKRect(ax - r0, ay - r0, ax + r0, ay + r0), -45, 90, false, arc);
             }
+        Type.Label(c, "Now playing", card.Left + pad, card.Bottom - 178f, Glass.Semibold, 24f, W(180), 0f);
+        Type.Label(c, snap.Title, card.Left + pad, card.Bottom - 126f, Glass.Heavy, 54f, White, 0f, cw - pad * 2, -0.022f);
+        Type.Label(c, snap.Artist, card.Left + pad, card.Bottom - 58f, Glass.Semibold, 29f, W(222), 0f, cw * 0.6f);
+        Type.Label(c, Glass.Clock(p.Position) + " / " + Glass.Clock(snap.DurationSec), card.Right - pad, card.Bottom - 58f, Glass.Semibold, 27f, W(200), 1f);
+
+        // ledger
+        const float row = 124f, ipad = 30f;
+        int shown = tall ? 8 : 5;
+        float listH = Stage.S.Spring("listH", row * Math.Clamp(idx + 1, 1, shown), 130, 22), fullH = row * shown, top = tall ? card.Bottom + 150f : Math.Max(mid - (fullH + 74f) / 2f + 74f, mid - ch / 2f + 74f);
+        Type.Label(c, "Latest lines", lx + 6f, top - 48f, Glass.Semibold, 40f, White, 0f, tracking: -0.015f);
+        var group = SKRect.Create(lx, top, lw, listH);
+        Glass.Panel(c, group, 40f, w, h, Glass.FrostedCover(p.Cover, w, h), White, 1f, true, 0.9f);
+        c.Save();
+        Glass.ClipSquircle(c, group, 40f);
+        // the ledger is one strip that slides down by a row when a line is added
+        float slide = Stage.S.Spring("ledger", idx, 130, 22) - idx;
+        slide = Math.Clamp(slide, -1.2f, 1.2f);
+        for (int k = -1; k <= shown; k++)
+        {
+            int li = idx - k;
+            if (li < 0 || li > idx) continue;
+            float ry = group.Top + (k + slide) * row;
+            float fade = k == 0 ? 1f - Math.Clamp(-slide, 0f, 1f) * 0.8f : 1f;
+            float ic = 62f, ix = group.Left + ipad;
+            using (var ip = new SKPaint { IsAntialias = true, Color = Glass.Tone(li % 2 == 0 ? p.Accent : p.Accent2, 62, 50).Fade(fade) })
+                c.DrawCircle(ix + ic / 2, ry + row / 2, ic / 2, ip);
+            Glass.Note(c, ix + ic / 2 - 1.5f, ry + row / 2, 29f, White.Fade(fade));
+            float tx = ix + ic + 24f;
+            int count = p.SpansFor(li).Count;
+            string amt = count == 0 ? "" : "+" + count;
+            float amtW = Type.LabelWidth(amt, Glass.Semibold, 32f), max = group.Right - ipad - amtW - 28f - tx;
+            var b = Type.Set(p.SpansFor(li), Glass.Semibold, 33f, max, 1, 0f, 1.2f, scale: false);
+            if (b.Size < 27f) b = Type.Set(p.SpansFor(li), Glass.Semibold, 25f, max, 2, 0f, 1.16f, scale: false);
+            float by = ry + (b.Rows > 1 ? 40f : 45f) - b.Height / 2f;
+            if (b.Words.Length == 0) Type.Break(c, tx + 24f, ry + 46f, 5f, p, li, White.Fade(fade));
+            else if (k == 0) Type.Fill(c, b, tx, by, p.CurrentLineIndex < 0 ? -1 : p.Position, White.Fade(fade), W(120).Fade(fade), 0f);
+            else Type.Flat(c, b, tx, by, W(222));
+            Type.Label(c, k == 0 ? "Now" : Glass.Clock(lines[li].Start), tx, ry + (b.Rows > 1 ? 95f : 86f), Glass.Text, 24f, W(146).Fade(fade), 0f);
+            Type.Label(c, amt, group.Right - ipad, ry + row / 2, Glass.Semibold, 32f, (k == 0 ? Glass.Tone(p.Accent, 90, 78) : W(190)).Fade(fade), 1f);
+            using var sep = new SKPaint { Color = W(24), StrokeWidth = 1.5f };
+            c.DrawLine(tx, ry + row, group.Right, ry + row, sep);
         }
+        c.Restore();
     }
 }

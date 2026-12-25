@@ -56,6 +56,79 @@ internal static class Soft
         canvas.DrawImage(img, new SKRect(r.Left - pad, r.Top + dy - pad, r.Right + pad, r.Bottom + dy + pad), tint);
     }
 
+    private static readonly Dictionary<(string, IntPtr, int, int), (SKImage Img, float Pad, float Top)> Blurs = new();
+
+    /// <summary>A word out of focus. Rendered once per word and size, then drawn as a picture.</summary>
+    public static void BlurText(SKCanvas canvas, string text, float x, float baseline, Block b, float sigma, SKColor color)
+    {
+        if (color.Alpha < 2) return;
+        const float k = 0.5f;
+        lock (Gate)
+        {
+            var key = (text, b.Face.Handle, (int)(b.Size * 4), (int)(sigma * 4));
+            if (!Blurs.TryGetValue(key, out var hit))
+            {
+                if (Blurs.Count > 240) { foreach (var v in Blurs.Values) v.Img.Dispose(); Blurs.Clear(); }
+                float pad = sigma * 3 + 6, w = Glass.Width(text, b.Face, b.Size, b.Tracking) + pad * 2, top = -b.Ascent * 1.25f + pad, h = top + b.Descent * 1.6f + pad;
+                using var surf = SKSurface.Create(new SKImageInfo(Math.Max(2, (int)(w * k)), Math.Max(2, (int)(h * k)), SKColorType.Rgba8888, SKAlphaType.Premul));
+                if (surf == null) return;
+                surf.Canvas.Scale(k);
+                using var p = new SKPaint { IsAntialias = true, Color = SKColors.White, ImageFilter = SKImageFilter.CreateBlur(sigma, sigma) };
+                surf.Canvas.SaveLayer(p);
+                Glyphs.Draw(surf.Canvas, text, pad, top, b.Face, b.Size, SKColors.White, b.Tracking);
+                surf.Canvas.Restore();
+                Blurs[key] = hit = (surf.Snapshot(), pad, top);
+            }
+            using var paint = new SKPaint { FilterQuality = SKFilterQuality.Low, Color = SKColors.White.WithAlpha(color.Alpha) };
+            canvas.DrawImage(hit.Img, SKRect.Create(x - hit.Pad, baseline - hit.Top, hit.Img.Width / k, hit.Img.Height / k), paint);
+        }
+    }
+
+    private static readonly Dictionary<string, SKSurface> Fields = new();
+
+    /// <summary>
+    /// Large soft light, painted into a tiny surface and scaled up. Costs the same at 1080p and 4K and
+    /// has no visible edges. The painter works in the caller's w×h coordinates.
+    /// </summary>
+    public static void Field(string key, SKCanvas canvas, float w, float h, float blur, Action<SKCanvas> paint)
+    {
+        int fw = 256, fh = Math.Clamp((int)(256 * h / w), 64, 512);
+        SKImage img;
+        lock (Gate)
+        {
+            string k = key + fh;
+            if (!Fields.TryGetValue(k, out var surf))
+            {
+                if (Fields.Count > 6) { foreach (var f in Fields.Values) f.Dispose(); Fields.Clear(); }
+                surf = SKSurface.Create(new SKImageInfo(fw, fh, SKColorType.Rgba8888, SKAlphaType.Premul));
+                if (surf == null) return;
+                Fields[k] = surf;
+            }
+            var c = surf.Canvas;
+            c.Clear();
+            c.Save();
+            float sigma = blur * fw / w;
+            if (sigma > 0.3f)
+            {
+                using var layer = new SKPaint { ImageFilter = SKImageFilter.CreateBlur(sigma, sigma, SKShaderTileMode.Clamp) };
+                c.SaveLayer(layer);
+                c.Scale(fw / w, fh / h);
+                paint(c);
+                c.Restore();
+            }
+            else
+            {
+                c.Scale(fw / w, fh / h);
+                paint(c);
+            }
+            c.Restore();
+            img = surf.Snapshot();
+        }
+        using (img)
+        using (var p = new SKPaint { FilterQuality = SKFilterQuality.Medium, IsDither = true })
+            canvas.DrawImage(img, new SKRect(0, 0, w, h), p);
+    }
+
     /// <summary>
     /// Soft oval. Large requested sigmas become a radial gradient (same look, no blur).
     /// Smaller ones are cached bitmaps.

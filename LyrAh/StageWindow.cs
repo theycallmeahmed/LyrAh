@@ -13,39 +13,7 @@ namespace LyrAh;
 
 public sealed class StageWindow : Window
 {
-	public static readonly (string Id, string Name)[] StyleList = BuildStyleList();
-
-	private static (string Id, string Name)[] BuildStyleList()
-	{
-		var list = new System.Collections.Generic.List<(string, string)>
-		{
-			("lockscreen", "Lock Screen"),
-			("notify", "Notifications"),
-			("maps", "Maps"),
-			("wallet", "Wallet Pass"),
-			("constellation", "Star Words"),
-			("poster", "Poster"),
-			("aurora", "Light Waves"),
-			("canvas", "Full Cover"),
-			("glow", "Glow"),
-			("inkfall", "Falling Letters"),
-			("fisheye", "Fisheye"),
-			("editorial", "Newspaper"),
-			("codestyle", "Code"),
-			("imessage", "Messages"),
-			("urdu", "Urdu Film"),
-			("stack", "Stacked Words"),
-			("ship", "Sailing Lines"),
-			("branches", "Tree Branch"),
-			("web", "Spider Web"),
-			("visual", "Picture Words"),
-			("fisheyevisual", "Fisheye Pictures"),
-			("codestylevisual", "Code Visual")
-		};
-		foreach (var s in Cinema.Catalog) list.Add((s.Id, s.Title));
-		foreach (var c in LyricLooks.Catalog) list.Add((c.Id, c.Name));
-		return list.ToArray();
-	}
+	public static readonly (string Id, string Name)[] StyleList = Catalogue.All.Select(e => (e.Id, e.Name)).ToArray();
 
 	private readonly Config _cfg;
 
@@ -95,7 +63,7 @@ public sealed class StageWindow : Window
 
 	public string CurrentStyle => _style;
 
-	public string CurrentFont => _cfg.FontFamily ?? "Segoe UI";
+	public string CurrentFont => _cfg.FontFamily ?? "Inter";
 
 	public string CurrentScene => _scene;
 
@@ -103,7 +71,6 @@ public sealed class StageWindow : Window
 
 	public bool MiniOnState => _mini?.IsVisible ?? false;
 
-	public Player PlayerRef => _player;
 
 	public int CurrentScreenIndex
 	{
@@ -134,7 +101,7 @@ public sealed class StageWindow : Window
 	{
 		DebugLog.Write($"=== LyrAh stage start (OS {Environment.OSVersion}, base {AppContext.BaseDirectory})");
 		_cfg = cfg;
-		_style = cfg.Style ?? "constellation";
+		_style = Catalogue.Resolve(cfg.Style);
 		_scene = cfg.Scene;
 		Gfx.SetFont(cfg.FontFamily);
 		_player = new Player(cfg);
@@ -149,7 +116,6 @@ public sealed class StageWindow : Window
 		base.Topmost = true;
 		base.Content = _view;
 		_view.ContextMenu = BuildMenu();
-		base.ContextMenu = BuildMenu();
 		base.KeyDown += OnKeyDown;
 		base.PointerPressed += OnStagePointerPressed;
 		// Mini-mode independence: while the capsule is alive, closing or minimising
@@ -177,8 +143,25 @@ public sealed class StageWindow : Window
 			DebugLog.Write($"window Deactivated (state={base.WindowState}, topmost={base.Topmost})");
 			if (base.WindowState == WindowState.FullScreen)
 			{
-				base.Topmost = false;
-				NativeZOrder(top: false);
+				// Give way completely to other apps on this screen. When it is LyrAh's own gallery
+				// or settings that took focus, stay visible right behind it instead of dropping to
+				// the desktop. When focus went to another display, stay fullscreen on top here —
+				// working on display 1 must not shrink the stage or reveal the taskbar on display 2.
+				Window? own = OwnDialog();
+				if (own != null)
+				{
+					base.Topmost = false;
+					NativeZOrder(top: false, behind: own);
+				}
+				else if (TryGetPlatformHandle()?.Handle is IntPtr hwnd && hwnd != IntPtr.Zero && !ForegroundSharesStageMonitor(hwnd))
+				{
+					DebugLog.Write("deactivated to another display, stage stays fullscreen on top");
+				}
+				else
+				{
+					base.Topmost = false;
+					NativeZOrder(top: false);
+				}
 			}
 		};
 		base.Activated += delegate
@@ -190,7 +173,7 @@ public sealed class StageWindow : Window
 				NativeZOrder(top: true);
 			}
 		};
-		base.PointerMoved += delegate
+		base.PointerMoved += (_, e) =>
 		{
 			_lastMouseMove = DateTime.UtcNow;
 			if (_cursorHidden)
@@ -198,9 +181,18 @@ public sealed class StageWindow : Window
 				base.Cursor = Avalonia.Input.Cursor.Default;
 				_cursorHidden = false;
 			}
+			Hover(e);
 		};
 		base.Opened += delegate
 		{
+			// Opened is raised again every time the stage comes back from the capsule.
+			// Restarting the frame loop is all that is needed then; a second tray icon is not.
+			if (_openedOnce)
+			{
+				RequestAnimationFrame(Frame);
+				return;
+			}
+			_openedOnce = true;
 			_rimOn = _cfg.RimOn;
 			if (_rimOn)
 			{
@@ -236,6 +228,8 @@ public sealed class StageWindow : Window
 		};
 		base.Closed += delegate
 		{
+			// a hidden capsule still counts as an open window and would keep LyrAh running unseen
+			try { _mini?.Close(); } catch { }
 			_player.Dispose();
 			_beat.Dispose();
 		};
@@ -243,6 +237,7 @@ public sealed class StageWindow : Window
 
 	private void Frame(TimeSpan _)
 	{
+		Ui.Follow(_player);
 		if (base.IsVisible)
 		{
 			_player.Tick();
@@ -257,11 +252,24 @@ public sealed class StageWindow : Window
 			}
 			if (base.WindowState == WindowState.FullScreen && !_cursorHidden && (DateTime.UtcNow - _lastMouseMove).TotalSeconds > 5.0)
 			{
-				base.Cursor = new Cursor(StandardCursorType.None);
+				base.Cursor = NoCursor;
 				_cursorHidden = true;
 			}
 			RequestAnimationFrame(Frame);
 		}
+	}
+
+	private static readonly Cursor NoCursor = new(StandardCursorType.None), Hand = new(StandardCursorType.Hand);
+
+	/// <summary>Lights the transport button under the pointer.</summary>
+	private void Hover(PointerEventArgs e)
+	{
+		var pos = e.GetPosition(_view);
+		var (dx, dy) = Layout.ViewToDesign((float)pos.X, (float)pos.Y, (float)_view.Bounds.Width, (float)_view.Bounds.Height);
+		string? over = NativeStyles.HitTest(dx, dy);
+		if (over == NativeStyles.Hover) return;
+		NativeStyles.Hover = over;
+		base.Cursor = over != null ? Hand : Avalonia.Input.Cursor.Default;
 	}
 
 	/// <summary>Lock-screen widget transport buttons: the only clickable stage controls.</summary>
@@ -272,19 +280,15 @@ public sealed class StageWindow : Window
 		if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
 			return;
 		var pos = e.GetPosition(_view);
-		// The foreground pass that draws the widget is scaled about the view centre by
-		// TextScale x ContentScale (LyricsView.DrawSkia), but the hit rects are recorded
-		// in unscaled design coordinates. At any DIP size other than exactly 1920x1080
-		// (or TextScale != 1) the raw pointer point therefore misses the drawn buttons —
-		// the 1.4.2 bug. Map the point back into design coordinates before hit-testing.
+		// Hit rects are recorded in design units; map the pointer into the same space.
 		float vw = (float)_view.Bounds.Width, vh = (float)_view.Bounds.Height;
-		float scale = Layout.StageTextScale(_cfg.TextScale, vw, vh);
-		var (dx, dy) = Layout.ViewToDesign((float)pos.X, (float)pos.Y, vw, vh, scale);
+		var (dx, dy) = Layout.ViewToDesign((float)pos.X, (float)pos.Y, vw, vh);
 		string? hit = NativeStyles.HitTest(dx, dy);
-		DebugLog.Write($"pointer: raw=({pos.X:0},{pos.Y:0}) view={vw:0}x{vh:0} scale={scale:0.000} design=({dx:0},{dy:0}) hitsLive={NativeStyles.HitsLive} hit={hit ?? "none"}");
+		DebugLog.Write($"pointer: raw=({pos.X:0},{pos.Y:0}) view={vw:0}x{vh:0} design=({dx:0},{dy:0}) hitsLive={NativeStyles.HitsLive} hit={hit ?? "none"}");
 		if (hit == null)
 			return;
 		e.Handled = true;
+		NativeStyles.Press(hit);
 		if (hit == "play")
 		{
 			bool playing = _player.Snapshot?.Playing ?? false;
@@ -310,13 +314,55 @@ public sealed class StageWindow : Window
 	[DllImport("user32.dll", SetLastError = true)]
 	private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
 
+	[DllImport("user32.dll")]
+	private static extern IntPtr GetForegroundWindow();
+
+	[DllImport("user32.dll")]
+	private static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
+
+	private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+
+	/// <summary>
+	/// True when whatever just took focus lives on the same monitor as the stage.
+	/// On a multi-display setup, clicking around on display 1 must not make the
+	/// fullscreen stage on display 2 drop behind the taskbar — it only has to
+	/// give way to apps that actually want its own screen.
+	/// </summary>
+	private bool ForegroundSharesStageMonitor(IntPtr stageHwnd)
+	{
+		IntPtr fg = GetForegroundWindow();
+		if (fg == IntPtr.Zero || fg == stageHwnd)
+			return true;
+		IntPtr stageMon = MonitorFromWindow(stageHwnd, MONITOR_DEFAULTTONEAREST);
+		IntPtr fgMon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+		return stageMon == IntPtr.Zero || fgMon == IntPtr.Zero || stageMon == fgMon;
+	}
+
 	private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
 	private static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
 	private const uint SWP_NOSIZE = 0x0001;
 	private const uint SWP_NOMOVE = 0x0002;
 	private const uint SWP_NOACTIVATE = 0x0010;
 
-	private void NativeZOrder(bool top)
+	private Window? OwnDialog() => _gallery is { IsActive: true } ? _gallery : _settings is { IsActive: true } ? _settings : null;
+
+	/// <summary>Once a LyrAh dialog loses focus to another app, the stage must leave the top as well.</summary>
+	private void TrackDialog(Window dialog)
+	{
+		dialog.Activated += delegate
+		{
+			if (base.WindowState == WindowState.FullScreen && !base.IsActive) NativeZOrder(top: false, behind: dialog);
+		};
+		dialog.Deactivated += delegate
+		{
+			Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+			{
+				if (base.WindowState == WindowState.FullScreen && !base.IsActive && OwnDialog() == null) NativeZOrder(top: false);
+			}, Avalonia.Threading.DispatcherPriority.Background);
+		};
+	}
+
+	private void NativeZOrder(bool top, Window? behind = null)
 	{
 		try
 		{
@@ -328,9 +374,15 @@ public sealed class StageWindow : Window
 				DebugLog.Write("zorder: no platform handle");
 				return;
 			}
-			bool ok = SetWindowPos(hwnd, top ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0,
+			if (!top && behind == null && !ForegroundSharesStageMonitor(hwnd))
+			{
+				DebugLog.Write("zorder: focus went to another display, stage stays fullscreen on top");
+				return;
+			}
+			IntPtr after = top ? HWND_TOPMOST : behind?.TryGetPlatformHandle()?.Handle ?? HWND_BOTTOM;
+			bool ok = SetWindowPos(hwnd, after, 0, 0, 0, 0,
 				SWP_NOMOVE | SWP_NOSIZE | (top ? 0u : SWP_NOACTIVATE));
-			DebugLog.Write($"zorder: -> {(top ? "TOPMOST" : "BOTTOM")} ok={ok}");
+			DebugLog.Write($"zorder: -> {(top ? "TOPMOST" : behind != null ? "BEHIND DIALOG" : "BOTTOM")} ok={ok}");
 		}
 		catch (Exception ex)
 		{
@@ -344,9 +396,7 @@ public sealed class StageWindow : Window
 		{
 		case Key.S:
 		{
-			int num3 = Array.FindIndex(StyleList, ((string Id, string Name) s) => s.Id == _style);
-			int num4 = ((!e.KeyModifiers.HasFlag(KeyModifiers.Shift)) ? 1 : (-1));
-			SetStyle(StyleList[(num3 + num4 + StyleList.Length) % StyleList.Length].Id);
+			StepStyle(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1);
 			break;
 		}
 		case Key.R:
@@ -366,7 +416,7 @@ public sealed class StageWindow : Window
 			break;
 		case Key.T:
 		{
-			int num2 = Array.IndexOf<string>(Gfx.FontFamilies, _cfg.FontFamily ?? "Segoe UI");
+			int num2 = Array.IndexOf<string>(Gfx.FontFamilies, _cfg.FontFamily ?? "Inter");
 			SetFont(Gfx.FontFamilies[(num2 + 1) % Gfx.FontFamilies.Length]);
 			break;
 		}
@@ -391,6 +441,12 @@ public sealed class StageWindow : Window
 		}
 	}
 
+	private void StepStyle(int by)
+	{
+		int at = Array.FindIndex(StyleList, s => s.Id == _style);
+		ApplyStyle(StyleList[(at + by + StyleList.Length) % StyleList.Length].Id);
+	}
+
 	private void SetFont(string family)
 	{
 		Gfx.SetFont(family);
@@ -408,6 +464,7 @@ public sealed class StageWindow : Window
 	public void ApplyStyle(string id)
 	{
 		string id2 = id;
+		if (!Catalogue.Has(id2)) return;
 		SetStyle(id2);
 		Toast(StyleList.First(((string Id, string Name) s2) => s2.Id == id2).Name);
 	}
@@ -444,6 +501,7 @@ public sealed class StageWindow : Window
 		{
 			_settings = null;
 		};
+		TrackDialog(_settings);
 		_settings.Show();
 	}
 
@@ -464,6 +522,7 @@ public sealed class StageWindow : Window
 		{
 			_gallery = null;
 		};
+		TrackDialog(_gallery);
 		_gallery.Show();
 	}
 
@@ -520,7 +579,7 @@ public sealed class StageWindow : Window
 			base.Width = 1280.0;
 			base.Height = 720.0;
 			base.WindowState = WindowState.Normal;
-			Toast("Windowed - drag the title bar to move");
+			Toast("Windowed");
 		}
 		else
 		{
@@ -567,7 +626,7 @@ public sealed class StageWindow : Window
 	// polling loop, which is window-independent) keeps running, and the
 	// capsule's frame loop drives Player.Tick() while the stage is hidden.
 
-	private bool _forceExit;
+	private bool _forceExit, _openedOnce;
 
 	private WindowState _stateBeforeMinimise = WindowState.FullScreen;
 
@@ -642,226 +701,70 @@ public sealed class StageWindow : Window
 		Close();
 	}
 
+	/// <summary>The right-click menu. Current choices are ticked, and each item shows its key.</summary>
 	private ContextMenu BuildMenu()
 	{
-		ContextMenu contextMenu = new ContextMenu();
-		MenuItem menuItem = new MenuItem
+		var menu = new ContextMenu();
+		var refresh = new List<Action>();
+
+		var style = Item("Style");
+		foreach (string g in Catalogue.Groups)
 		{
-			Header = "Style"
-		};
-		(string, string)[] styleList = StyleList;
-		for (int i = 0; i < styleList.Length; i++)
-		{
-			(string, string) tuple = styleList[i];
-			string item = tuple.Item1;
-			string item2 = tuple.Item2;
-			string captured6 = item;
-			MenuItem menuItem2 = new MenuItem
-			{
-				Header = item2
-			};
-			menuItem2.Click += delegate
-			{
-				SetStyle(captured6);
-			};
-			menuItem.Items.Add(menuItem2);
+			var group = Item(g);
+			foreach (var e in Catalogue.All.Where(x => x.Group == g)) group.Items.Add(Choice(e.Name, () => _style == e.Id, () => SetStyle(e.Id)));
+			style.Items.Add(group);
 		}
-		contextMenu.Items.Add(menuItem);
-		MenuItem menuItem3 = new MenuItem
+		var next = Item("Next style", "S", () => StepStyle(1));
+		style.Items.Add(new Separator());
+		style.Items.Add(next);
+		menu.Items.Add(style);
+		menu.Items.Add(Sub("Font", Gfx.FontFamilies.Select(f => Choice(f, () => CurrentFont == f, () => SetFont(f)))));
+		menu.Items.Add(Sub("Background", Scenes.All.Select(s => Choice(s.Name, () => _scene == s.Id, () => SetScene(s.Id)))));
+		menu.Items.Add(Sub("Text size", Presets(() => _cfg.TextScale, v => _cfg.TextScale = v, ("Small", 0.85), ("Default", 1.0), ("Large", 1.18), ("Extra large", 1.35))));
+		menu.Items.Add(new Separator());
+		menu.Items.Add(Check("Rim light", "R", () => _rimOn, () => ToggleRim(!_rimOn)));
+		menu.Items.Add(Sub("Rim thickness", Presets(() => _cfg.RimThickness, v => _cfg.RimThickness = v, ("Thin", 0.6), ("Default", 1.0), ("Thick", 1.5), ("Extra thick", 2.2))));
+		menu.Items.Add(Sub("Rim glow", Presets(() => _cfg.RimGlow, v => _cfg.RimGlow = v, ("Soft", 0.6), ("Default", 1.0), ("Strong", 1.5), ("Max", 2.1))));
+		menu.Items.Add(new Separator());
+		menu.Items.Add(Check("Mini player", "N", () => MiniOnState, () => ToggleMini(!MiniOnState)));
+		menu.Items.Add(Check("Fullscreen", "F", () => base.WindowState == WindowState.FullScreen, ToggleFullscreen));
+		menu.Items.Add(new Separator());
+		menu.Items.Add(Item("Style gallery…", "G", OpenGallery));
+		menu.Items.Add(Item("Settings…", null, OpenSettings));
+		menu.Items.Add(Item("Quit", null, ExitApp));
+		menu.Opened += delegate { foreach (var r in refresh) r(); };
+		return menu;
+
+		MenuItem Item(string text, string? key = null, Action? click = null)
 		{
-			Header = "Font"
-		};
-		string[] fontFamilies = Gfx.FontFamilies;
-		foreach (string text in fontFamilies)
-		{
-			string captured5 = text;
-			MenuItem menuItem4 = new MenuItem
-			{
-				Header = text
-			};
-			menuItem4.Click += delegate
-			{
-				SetFont(captured5);
-			};
-			menuItem3.Items.Add(menuItem4);
+			var i = new MenuItem { Header = text };
+			// shown only: the keys themselves are handled in OnKeyDown
+			if (key != null) i.InputGesture = KeyGesture.Parse(key);
+			if (click != null) i.Click += delegate { click(); };
+			return i;
 		}
-		contextMenu.Items.Add(menuItem3);
-		MenuItem menuItem5 = new MenuItem
+		MenuItem Check(string text, string? key, Func<bool> on, Action click)
 		{
-			Header = "Background"
-		};
-		styleList = Scenes.All;
-		for (int i = 0; i < styleList.Length; i++)
-		{
-			(string, string) tuple2 = styleList[i];
-			string item3 = tuple2.Item1;
-			string item4 = tuple2.Item2;
-			string captured4 = item3;
-			MenuItem menuItem6 = new MenuItem
-			{
-				Header = item4
-			};
-			menuItem6.Click += delegate
-			{
-				SetScene(captured4);
-			};
-			menuItem5.Items.Add(menuItem6);
+			var i = Item(text, key, click);
+			i.ToggleType = MenuItemToggleType.CheckBox;
+			refresh.Add(() => i.IsChecked = on());
+			return i;
 		}
-		contextMenu.Items.Add(menuItem5);
-		contextMenu.Items.Add(new Separator());
-		MenuItem menuItem7 = new MenuItem
+		MenuItem Choice(string text, Func<bool> on, Action click)
 		{
-			Header = "Rim thickness"
-		};
-		(string, double)[] array = new(string, double)[4]
-		{
-			("Thin", 0.6),
-			("Default", 1.0),
-			("Thick", 1.5),
-			("Extra thick", 2.2)
-		};
-		for (int i = 0; i < array.Length; i++)
-		{
-			(string, double) tuple3 = array[i];
-			string item5 = tuple3.Item1;
-			double item6 = tuple3.Item2;
-			double captured3 = item6;
-			MenuItem menuItem8 = new MenuItem
-			{
-				Header = item5
-			};
-			menuItem8.Click += delegate
-			{
-				_cfg.RimThickness = captured3;
-				_cfg.Save();
-			};
-			menuItem7.Items.Add(menuItem8);
+			var i = Item(text, null, click);
+			i.ToggleType = MenuItemToggleType.Radio;
+			refresh.Add(() => i.IsChecked = on());
+			return i;
 		}
-		contextMenu.Items.Add(menuItem7);
-		MenuItem menuItem9 = new MenuItem
+		MenuItem Sub(string text, IEnumerable<MenuItem> items)
 		{
-			Header = "Rim glow"
-		};
-		array = new(string, double)[4]
-		{
-			("Soft", 0.6),
-			("Default", 1.0),
-			("Strong", 1.5),
-			("Max", 2.1)
-		};
-		for (int i = 0; i < array.Length; i++)
-		{
-			(string, double) tuple4 = array[i];
-			string item7 = tuple4.Item1;
-			double item8 = tuple4.Item2;
-			double captured2 = item8;
-			MenuItem menuItem10 = new MenuItem
-			{
-				Header = item7
-			};
-			menuItem10.Click += delegate
-			{
-				_cfg.RimGlow = captured2;
-				_cfg.Save();
-			};
-			menuItem9.Items.Add(menuItem10);
+			var i = Item(text);
+			foreach (var x in items) i.Items.Add(x);
+			return i;
 		}
-		contextMenu.Items.Add(menuItem9);
-		contextMenu.Items.Add(new Separator());
-		MenuItem rimItem = new MenuItem
-		{
-			Header = "Ambient Rim",
-			ToggleType = MenuItemToggleType.CheckBox
-		};
-		rimItem.Click += delegate
-		{
-			ToggleRim(rimItem.IsChecked);
-		};
-		contextMenu.Items.Add(rimItem);
-		MenuItem miniItem = new MenuItem
-		{
-			Header = "Mini Mode",
-			ToggleType = MenuItemToggleType.CheckBox
-		};
-		miniItem.Click += delegate
-		{
-			ToggleMini(miniItem.IsChecked);
-		};
-		contextMenu.Items.Add(miniItem);
-		MenuItem fsItem = new MenuItem
-		{
-			Header = "Fullscreen",
-			ToggleType = MenuItemToggleType.CheckBox
-		};
-		fsItem.Click += delegate
-		{
-			ToggleFullscreen();
-		};
-		contextMenu.Items.Add(fsItem);
-		MenuItem menuItem11 = new MenuItem
-		{
-			Header = "Text size"
-		};
-		array = new(string, double)[4]
-		{
-			("Small", 0.85),
-			("Default", 1.0),
-			("Large", 1.18),
-			("Extra large", 1.35)
-		};
-		for (int i = 0; i < array.Length; i++)
-		{
-			(string, double) tuple5 = array[i];
-			string item9 = tuple5.Item1;
-			double item10 = tuple5.Item2;
-			double captured = item10;
-			MenuItem menuItem12 = new MenuItem
-			{
-				Header = item9
-			};
-			menuItem12.Click += delegate
-			{
-				_cfg.TextScale = captured;
-				_cfg.Save();
-			};
-			menuItem11.Items.Add(menuItem12);
-		}
-		contextMenu.Items.Add(menuItem11);
-		contextMenu.Items.Add(new Separator());
-		MenuItem menuItem13 = new MenuItem
-		{
-			Header = "Style Gallery..."
-		};
-		menuItem13.Click += delegate
-		{
-			OpenGallery();
-		};
-		contextMenu.Items.Add(menuItem13);
-		MenuItem menuItem14 = new MenuItem
-		{
-			Header = "Settings..."
-		};
-		menuItem14.Click += delegate
-		{
-			OpenSettings();
-		};
-		contextMenu.Items.Add(menuItem14);
-		MenuItem menuItem15 = new MenuItem
-		{
-			Header = "Quit"
-		};
-		menuItem15.Click += delegate
-		{
-			ExitApp();
-		};
-		contextMenu.Items.Add(menuItem15);
-		contextMenu.Opened += delegate
-		{
-			rimItem.IsChecked = _rimOn;
-			miniItem.IsChecked = _mini?.IsVisible ?? false;
-			fsItem.IsChecked = base.WindowState == WindowState.FullScreen;
-		};
-		return contextMenu;
+		IEnumerable<MenuItem> Presets(Func<double> get, Action<double> set, params (string Name, double Value)[] all) =>
+			all.Select(a => Choice(a.Name, () => Math.Abs(get() - a.Value) < 0.001, () => { set(a.Value); _cfg.Save(); }));
 	}
 
 	private TrayIcon? _tray;
@@ -884,19 +787,23 @@ public sealed class StageWindow : Window
 			menu.Add(new NativeMenuItemSeparator());
 			NativeMenuItem styles = new NativeMenuItem("Style");
 			NativeMenu styleMenu = new NativeMenu();
-			foreach ((string Id, string Name) s in StyleList)
+			foreach (string g in Catalogue.Groups)
 			{
-				string id = s.Id;
-				NativeMenuItem item = new NativeMenuItem(s.Name);
-				item.Click += delegate
+				NativeMenu group = new NativeMenu();
+				foreach (var e in Catalogue.All.Where(x => x.Group == g))
 				{
-					ApplyStyle(id);
-				};
-				styleMenu.Add(item);
+					NativeMenuItem item = new NativeMenuItem(e.Name);
+					item.Click += delegate
+					{
+						ApplyStyle(e.Id);
+					};
+					group.Add(item);
+				}
+				styleMenu.Add(new NativeMenuItem(g) { Menu = group });
 			}
 			styles.Menu = styleMenu;
 			menu.Add(styles);
-			NativeMenuItem rim = new NativeMenuItem("Ambient Rim")
+			NativeMenuItem rim = new NativeMenuItem("Rim light")
 			{
 				ToggleType = NativeMenuItemToggleType.CheckBox,
 				IsChecked = _rimOn
@@ -907,7 +814,7 @@ public sealed class StageWindow : Window
 				rim.IsChecked = _rimOn;
 			};
 			menu.Add(rim);
-			NativeMenuItem mini = new NativeMenuItem("Mini Player")
+			NativeMenuItem mini = new NativeMenuItem("Mini player")
 			{
 				ToggleType = NativeMenuItemToggleType.CheckBox,
 				IsChecked = MiniOnState
@@ -938,6 +845,7 @@ public sealed class StageWindow : Window
 				ExitApp();
 			};
 			menu.Add(quit);
+			menu.Opening += delegate { rim.IsChecked = _rimOn; mini.IsChecked = MiniOnState; };
 			_tray = new TrayIcon
 			{
 				ToolTipText = "LyrAh",
@@ -964,7 +872,7 @@ public sealed class StageWindow : Window
 
 	private void ToggleRim(bool on)
 	{
-		Toast(on ? "Ambient Rim ON" : "Ambient Rim OFF");
+		Toast(on ? "Rim light on" : "Rim light off");
 		_rimOn = on;
 		_cfg.RimOn = on;
 		_cfg.Save();

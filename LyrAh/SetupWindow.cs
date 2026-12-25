@@ -4,7 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Styling;
+using Avalonia.Threading;
 
 namespace LyrAh;
 
@@ -14,113 +14,47 @@ namespace LyrAh;
 /// </summary>
 public sealed class SetupWindow : Window
 {
-	private static readonly Color PaperC = Color.FromRgb(14, 13, 20);
-	private static readonly Color InkC = Color.FromRgb(245, 244, 250);
-	private static readonly Color MutedC = Color.FromRgb(170, 168, 184);
-	private static readonly FontFamily Serif = new FontFamily("Segoe UI Variable Display, Segoe UI, Inter, Noto Sans");
-	private static readonly FontFamily Sans = new FontFamily("Segoe UI Variable Text, Segoe UI, Inter, Noto Sans");
-
 	private readonly Config _cfg;
 
 	public SetupWindow(Config cfg)
 	{
 		AppIcon.Apply(this);
 		_cfg = cfg;
-		base.Title = "LyrAh";
-		base.Width = 520.0;
-		base.Height = 560.0;
-		base.MinWidth = 440.0;
-		base.MinHeight = 440.0;
-		base.CanResize = true;
-		base.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-		base.Background = new SolidColorBrush(PaperC);
-		base.RequestedThemeVariant = ThemeVariant.Dark;
-		base.Foreground = new SolidColorBrush(InkC);
+		Title = "LyrAh";
+		Width = 640;
+		Height = 580;
+		CanResize = false;
+		WindowStartupLocation = WindowStartupLocation.CenterScreen;
+		ExtendClientAreaToDecorationsHint = true;
+		ExtendClientAreaTitleBarHeightHint = 40;
+		Background = Ui.Window;
 
-		var continueBtn = new Button
-		{
-			Content = "Open LyrAh",
-			FontFamily = Sans,
-			FontSize = 15.5,
-			FontWeight = FontWeight.DemiBold,
-			Foreground = new SolidColorBrush(Color.FromRgb(16, 16, 20)),
-			Background = Brushes.White,
-			Classes = { "accent" },
-			CornerRadius = new CornerRadius(24.0),
-			Height = 48.0,
-			HorizontalAlignment = HorizontalAlignment.Stretch,
-			HorizontalContentAlignment = HorizontalAlignment.Center,
-			VerticalContentAlignment = VerticalAlignment.Center,
-			BorderThickness = new Thickness(0.0)
-		};
-		continueBtn.Click += delegate { EnterStage(); };
+		// open with the thing itself: a song being sung
+		var sample = Player.Sample(cfg);
+		var view = new LyricsView(sample, () => "glow", () => cfg.Scene, () => false, cfg, new BeatEngine(), new RimState()) { Sample = sample, Height = 360 };
+		var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+		timer.Tick += delegate { view.InvalidateVisual(); };
+		timer.Start();
+		Closed += delegate { timer.Stop(); view.Sample = null; sample.Dispose(); };
 
-		var card = new Border
+		var open = new Button { Content = "Open LyrAh", Classes = { "primary" }, Height = 44, Padding = new Thickness(28, 0), FontSize = 15, HorizontalAlignment = HorizontalAlignment.Left, IsDefault = true };
+		open.Click += delegate { EnterStage(); };
+		var words = new StackPanel
 		{
-			Background = new SolidColorBrush(Color.FromArgb(20, 255, 255, 255)),
-			BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)),
-			BorderThickness = new Thickness(1.0),
-			CornerRadius = new CornerRadius(18.0),
-			BoxShadow = BoxShadows.Parse("0 14 36 0 #55000000"),
-			Padding = new Thickness(24.0),
-			Child = new StackPanel
+			Margin = new Thickness(40, 32, 40, 0), Spacing = 8,
+			Children =
 			{
-				Spacing = 14.0,
-				Children =
+				Ui.Text("Play a song on this PC", "display"),
+				new TextBlock
 				{
-					new TextBlock
-					{
-						Text = "Play anything on this PC",
-						FontFamily = Serif,
-						FontSize = 22.0,
-						FontWeight = FontWeight.SemiBold,
-						Foreground = new SolidColorBrush(InkC),
-						TextWrapping = TextWrapping.Wrap
-					},
-					new TextBlock
-					{
-						Text = "LyrAh reads the track that is already playing — Spotify, Apple Music, a browser, or another media app — and shows its lyrics. There is nothing to connect and no sign-in.",
-						TextWrapping = TextWrapping.Wrap,
-						FontFamily = Sans,
-						FontSize = 14.0,
-						Foreground = new SolidColorBrush(MutedC),
-						LineHeight = 22.0
-					},
-					new TextBlock
-					{
-						Text = "Pick a style in the gallery, then start a song. If nothing is playing, LyrAh waits on the idle screen.",
-						TextWrapping = TextWrapping.Wrap,
-						FontFamily = Sans,
-						FontSize = 14.0,
-						Foreground = new SolidColorBrush(MutedC),
-						LineHeight = 22.0
-					},
-					continueBtn
-				}
+					Text = "LyrAh follows Spotify, Apple Music, your browser or any other media app. There is no account to connect. Press G at any time to change the style.",
+					FontSize = 15, LineHeight = 23, Foreground = Ui.Brush("Ink2"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16)
+				},
+				open
 			}
 		};
-
-		base.Content = new ScrollViewer
-		{
-			Padding = new Thickness(28.0),
-			Content = new StackPanel
-			{
-				Spacing = 20.0,
-				Children =
-				{
-					new TextBlock
-					{
-						Text = "LyrAh",
-						FontFamily = Serif,
-						FontSize = 34.0,
-						FontWeight = FontWeight.SemiBold,
-						Foreground = new SolidColorBrush(InkC),
-						Margin = new Thickness(0, 8, 0, 0)
-					},
-					card
-				}
-			}
-		};
+		Content = new StackPanel { Children = { view, words } };
+		Opened += delegate { open.Focus(); };
 	}
 
 	private void EnterStage()

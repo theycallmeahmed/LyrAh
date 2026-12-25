@@ -29,7 +29,7 @@ public sealed class MiniWindow : Window
 
 	private PointerPressedEventArgs? _pressArgs;
 	private Point _pressPoint;
-	private bool _isPressed;
+	private bool _isPressed, _placed;
 	private bool _dragStarted;
 
 	public MiniWindow(Player player)
@@ -49,8 +49,10 @@ public sealed class MiniWindow : Window
 		base.Opened += delegate
 		{
 			Screen primary = base.Screens.Primary;
-			if ((object)primary != null)
+			// only the first time: after that the capsule stays where it was dragged
+			if (primary is not null && !_placed)
 			{
+				_placed = true;
 				PixelRect workingArea = primary.WorkingArea;
 				base.Position = new PixelPoint((int)((double)workingArea.Center.X - 360.0 * primary.Scaling), (int)((double)workingArea.Bottom - 170.0 * primary.Scaling));
 			}

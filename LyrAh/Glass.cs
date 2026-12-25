@@ -11,25 +11,11 @@ namespace LyrAh;
 internal static class Glass
 {
     // ---------- typography ----------
-    private static SKTypeface Pick(SKFontStyle style, params string[] families)
-    {
-        foreach (string f in families)
-        {
-            SKTypeface t = SKTypeface.FromFamilyName(f, style);
-            if (t != null && string.Equals(t.FamilyName, f, StringComparison.OrdinalIgnoreCase))
-                return t;
-        }
-        return SKTypeface.FromFamilyName(null, style) ?? SKTypeface.Default;
-    }
-
-    private static readonly string[] DisplayFamilies = { "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", "Inter", "Noto Sans", "DejaVu Sans" };
-    private static readonly string[] TextFamilies = { "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Inter", "Noto Sans", "DejaVu Sans" };
-
-    public static readonly SKTypeface ClockThin = Pick(new SKFontStyle(SKFontStyleWeight.Light, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright), DisplayFamilies);
-    public static readonly SKTypeface ClockBold = Pick(new SKFontStyle(SKFontStyleWeight.SemiBold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright), DisplayFamilies);
-    public static readonly SKTypeface Semibold = Pick(new SKFontStyle(SKFontStyleWeight.SemiBold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright), TextFamilies);
-    public static readonly SKTypeface Text = Pick(SKFontStyle.Normal, TextFamilies);
-    public static readonly SKTypeface Heavy = Pick(SKFontStyle.Bold, DisplayFamilies);
+    // Bundled Inter, so the clock, widgets and lyrics are one family on every version of Windows.
+    public static readonly SKTypeface ClockBold = Looks.Display;
+    public static readonly SKTypeface Semibold = Looks.Display;
+    public static readonly SKTypeface Text = Looks.Body;
+    public static readonly SKTypeface Heavy = Looks.Heavy;
 
     // ---------- colour helpers ----------
     public static SKColor Mix(SKColor a, SKColor b, float t)
@@ -53,8 +39,6 @@ internal static class Glass
     private static readonly object _frostLock = new();
     private static readonly System.Collections.Generic.Dictionary<(int, int, int), SKPath> _sqCache = new();
     private static readonly object _sqLock = new();
-    private static SKBitmap? _wallBmp;
-    private static int _wallW, _wallH, _wallTick, _wallCover, _wallAccent;
 
     private static SKPath CachedSquircle(SKRect r, float radius)
     {
@@ -103,7 +87,7 @@ internal static class Glass
                 ColorFilter = Saturation(1.45f)
             })
             {
-                c.DrawBitmap(cover, new SKRect((iw - dw) / 2, (ih - dh) / 2, (iw + dw) / 2, (ih + dh) / 2), p);
+                c.DrawImage(Covers.Of(cover), new SKRect((iw - dw) / 2, (ih - dh) / 2, (iw + dw) / 2, (ih + dh) / 2), p);
             }
             var snap = surface.Snapshot();
             _frostCache[key] = snap;
@@ -133,59 +117,66 @@ internal static class Glass
         }
     }
 
-    /// <summary>Lock-screen style wallpaper: frosted album art, drifting light, gentle vignette.</summary>
+    /// <summary>
+    /// Lock-screen style wallpaper: frosted album art, drifting light, gentle vignette. Drawn live from
+    /// one cached quarter-size image. It used to be re-rendered on the CPU at half resolution and
+    /// re-uploaded six times a second, which is a dropped frame every ~170 ms on a 4K TV.
+    /// </summary>
     public static void Wallpaper(SKCanvas canvas, Player player, float w, float h, double t, float dim = 0.38f)
     {
-        int iw = Math.Max(8, (int)(w / 2)), ih = Math.Max(8, (int)(h / 2));
-        int tick = (int)(t * 6); // refresh ~6 times a second; zoom/pan is applied at blit
-        int coverId = player.Cover == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Cover);
-        int accent = (player.Accent.Red << 16) ^ (player.Accent.Green << 8) ^ player.Accent2.Blue ^ ((int)(dim * 40) << 24);
-        bool rebuild = _wallBmp == null || _wallW != iw || _wallH != ih || _wallTick != tick || _wallCover != coverId || _wallAccent != accent;
-        if (rebuild)
-        {
-            if (_wallBmp == null || _wallW != iw || _wallH != ih)
-            {
-                _wallBmp?.Dispose();
-                _wallBmp = new SKBitmap(iw, ih, SKColorType.Rgba8888, SKAlphaType.Premul);
-                _wallW = iw; _wallH = ih;
-            }
-            _wallTick = tick; _wallCover = coverId; _wallAccent = accent;
-            using var c = new SKCanvas(_wallBmp);
-            var rect = new SKRect(0, 0, iw, ih);
-            using (var bg = new SKPaint())
-            {
-                bg.Shader = SKShader.CreateLinearGradient(new SKPoint(0, 0), new SKPoint(iw, ih),
-                    new[] { Tone(player.Accent, 60, 18), Tone(player.Accent2, 60, 8) }, SKShaderTileMode.Clamp);
-                c.DrawRect(rect, bg);
-            }
-            SKImage? frosted = FrostedCover(player.Cover, w, h);
-            if (frosted != null)
-            {
-                using var p = new SKPaint { FilterQuality = SKFilterQuality.Low, Color = SKColors.White.WithAlpha((byte)(255 * player.CoverFade)) };
-                c.DrawImage(frosted, rect, p);
-            }
-            Materials.Atmosphere(c, iw, ih, 20);
-            Light(c, iw * (0.22f + 0.08f * (float)Math.Sin(t * 0.11)), ih * 0.2f, Math.Max(iw, ih) * 0.45f, player.Accent.WithAlpha(70));
-            Light(c, iw * (0.82f + 0.06f * (float)Math.Cos(t * 0.08)), ih * 0.85f, Math.Max(iw, ih) * 0.4f, player.Accent2.WithAlpha(60));
-            using (var shade = new SKPaint { Color = new SKColor(0, 0, 0, (byte)(255 * dim)) }) c.DrawRect(rect, shade);
-            using (var vig = new SKPaint())
-            {
-                vig.Shader = SKShader.CreateRadialGradient(new SKPoint(iw / 2f, ih * 0.45f), Math.Max(iw, ih) * 0.75f,
-                    new[] { SKColors.Transparent, new SKColor(0, 0, 0, 120) }, SKShaderTileMode.Clamp);
-                c.DrawRect(rect, vig);
-            }
-        }
-        float zoom = 1f + 0.03f * (float)(0.5 + 0.5 * Math.Sin(t * 0.12));
-        float dx = (float)Math.Sin(t * 0.07) * w * 0.01f, dy = (float)Math.Cos(t * 0.09) * h * 0.01f;
+        // everything here is soft light, so it is mixed small and drawn once: one full-screen pass instead of four
+        double at = Motion.Ambient(t);
+        Soft.Field("wall", canvas, w, h, 0f, c => Backdrop(c, player, w, h, at, dim));
+    }
+
+    private static void Backdrop(SKCanvas canvas, Player player, float w, float h, double t, float dim)
+    {
+        var full = new SKRect(0, 0, w, h);
+        using var p = new SKPaint { IsDither = true };
+        p.Shader = SKShader.CreateLinearGradient(new SKPoint(0, 0), new SKPoint(w, h),
+            new[] { Tone(player.Accent, 60, 20), Tone(player.Accent2, 60, 9) }, SKShaderTileMode.Clamp);
+        // skip the underlay once an opaque cover fills the screen: fewer full-screen passes at 4K
+        if (player.Cover == null || player.CoverFade < 1.0) canvas.DrawRect(full, p);
+        p.Shader = null;
+        p.FilterQuality = SKFilterQuality.Low;
+        float zoom = 1.04f + 0.02f * (float)Math.Sin(t * 0.12);
+        float dx = (float)Math.Sin(t * 0.07) * w * 0.012f, dy = (float)Math.Cos(t * 0.09) * h * 0.012f;
         var dst = new SKRect(w / 2 - w * zoom / 2 + dx, h / 2 - h * zoom / 2 + dy, w / 2 + w * zoom / 2 + dx, h / 2 + h * zoom / 2 + dy);
-        using var blit = new SKPaint { FilterQuality = SKFilterQuality.Low };
-        canvas.DrawBitmap(_wallBmp, dst, blit);
+        SKBitmap? cover = player.Cover, prev = player.PrevCover;
+        float fade = (float)player.CoverFade;
+        if (fade < 1f && prev != null && prev != cover && FrostedCover(prev, w, h) is SKImage old)
+        {
+            p.Color = SKColors.White;
+            canvas.DrawImage(old, dst, p);
+        }
+        if (FrostedCover(cover, w, h) is SKImage now)
+        {
+            p.Color = SKColors.White.WithAlpha((byte)(255 * fade));
+            canvas.DrawImage(now, dst, p);
+        }
+        float m = Math.Max(w, h);
+        Light(canvas, w * (0.22f + 0.08f * (float)Math.Sin(t * 0.11)), h * 0.2f, m * 0.45f, player.Accent.WithAlpha(60));
+        Light(canvas, w * (0.82f + 0.06f * (float)Math.Cos(t * 0.08)), h * 0.85f, m * 0.4f, player.Accent2.WithAlpha(50));
+        Vignette(canvas, w, h, dim, 0.42f);
+    }
+
+    /// <summary>Even dimming plus a soft falloff to the corners, in one draw.</summary>
+    public static void Vignette(SKCanvas canvas, float w, float h, float dim, float corners)
+    {
+        using var p = new SKPaint { IsDither = true };
+        byte a = (byte)(255 * Math.Clamp(dim, 0, 1)), b = (byte)(255 * Math.Clamp(dim + corners * (1 - dim), 0, 1));
+        p.Shader = SKShader.CreateRadialGradient(new SKPoint(w / 2, h * 0.46f), Math.Max(w, h) * 0.72f,
+            new[] { new SKColor(0, 0, 0, a), new SKColor(0, 0, 0, a), new SKColor(0, 0, 0, b) }, new[] { 0f, 0.35f, 1f }, SKShaderTileMode.Clamp);
+        canvas.DrawRect(new SKRect(0, 0, w, h), p);
     }
 
     public static void Light(SKCanvas canvas, float cx, float cy, float r, SKColor color)
     {
-        using var p = new SKPaint { IsAntialias = true };
-        p.Shader = SKShader.CreateRadialGradient(new SKPoint(cx, cy), r, new[] { color, color.WithAlpha(0) }, SKShaderTileMode.Clamp);
+        using var p = new SKPaint { IsAntialias = true, IsDither = true };
+        // eased falloff: a straight two-stop fade shows a visible disc on a TV
+        p.Shader = SKShader.CreateRadialGradient(new SKPoint(cx, cy), r,
+            new[] { color, color.WithAlpha((byte)(color.Alpha * 0.52f)), color.WithAlpha((byte)(color.Alpha * 0.14f)), color.WithAlpha(0) },
+            new[] { 0f, 0.35f, 0.7f, 1f }, SKShaderTileMode.Clamp);
         canvas.DrawCircle(cx, cy, r, p);
     }
 
@@ -208,7 +199,7 @@ internal static class Glass
         ClipSquircle(canvas, r, radius);
         if (backdrop != null)
         {
-            using var p = new SKPaint { FilterQuality = SKFilterQuality.High, Color = SKColors.White.WithAlpha(A(255)), ColorFilter = Saturation(1.3f) };
+            using var p = new SKPaint { FilterQuality = SKFilterQuality.Low, Color = SKColors.White.WithAlpha(A(255)), ColorFilter = Saturation(1.3f) };
             canvas.DrawImage(backdrop, new SKRect(0, 0, w, h), p);
         }
         SKColor baseTint = tint ?? new SKColor(255, 255, 255);
@@ -224,7 +215,7 @@ internal static class Glass
         using (var sheen = new SKPaint { IsAntialias = true })
         {
             sheen.Shader = SKShader.CreateLinearGradient(new SKPoint(r.Left, r.Top), new SKPoint(r.Left, r.Top + Math.Min(r.Height, 60)),
-                new[] { new SKColor(255, 255, 255, A(26)), SKColors.Transparent }, SKShaderTileMode.Clamp);
+                new[] { new SKColor(255, 255, 255, A(26)), new SKColor(255, 255, 255, 0) }, SKShaderTileMode.Clamp);
             canvas.DrawRect(r, sheen);
         }
         canvas.Restore();
@@ -248,8 +239,8 @@ internal static class Glass
         {
             float s = Math.Max(r.Width / cover.Width, r.Height / cover.Height);
             float dw = cover.Width * s, dh = cover.Height * s;
-            using var p = new SKPaint { FilterQuality = SKFilterQuality.High };
-            canvas.DrawBitmap(cover, new SKRect(r.MidX - dw / 2, r.MidY - dh / 2, r.MidX + dw / 2, r.MidY + dh / 2), p);
+            using var p = new SKPaint { FilterQuality = SKFilterQuality.Medium };
+            canvas.DrawImage(Covers.Of(cover), new SKRect(r.MidX - dw / 2, r.MidY - dh / 2, r.MidX + dw / 2, r.MidY + dh / 2), p);
         }
         else
         {
@@ -308,32 +299,6 @@ internal static class Glass
         if (Width(s, f, size) <= maxW) return s;
         while (s.Length > 1 && Width(s + "…", f, size) > maxW) s = s.Substring(0, s.Length - 1);
         return s.TrimEnd() + "…";
-    }
-
-    /// <summary>Karaoke-filled line, left aligned, returns the drawn width.</summary>
-    public static float Karaoke(SKCanvas canvas, System.Collections.Generic.IReadOnlyList<WordSpan> spans, double pos,
-        float x, float baseline, SKTypeface f, float size, SKColor sung, SKColor unsung, float maxW = 0)
-    {
-        float space = Width(" ", f, size);
-        float total = 0;
-        foreach (var s in spans) total += Width(s.Text, f, size) + space;
-        if (maxW > 0 && total > maxW) { size *= maxW / total; space = Width(" ", f, size); }
-        float cx = x;
-        foreach (var s in spans)
-        {
-            float ww = Width(s.Text, f, size);
-            double pr = Gfx.Prog(s, pos);
-            Draw(canvas, s.Text, cx, baseline, f, size, unsung);
-            if (pr > 0)
-            {
-                canvas.Save();
-                canvas.ClipRect(new SKRect(cx - 2, baseline - size * 1.4f, cx + ww * (float)pr, baseline + size * 0.5f));
-                Draw(canvas, s.Text, cx, baseline, f, size, sung);
-                canvas.Restore();
-            }
-            cx += ww + space;
-        }
-        return cx - x;
     }
 
     // ---------- glyphs ----------
@@ -400,11 +365,18 @@ internal static class Glass
     }
 
     /// <summary>Critically-damped spring step used by the native-design scenes.</summary>
-    public static float Spring(ref float x, ref float v, float target, float stiffness = 180f, float damping = 22f, float dt = 1f / 60f)
+    public static float Spring(ref float x, ref float v, float target, float stiffness = 180f, float damping = 22f)
     {
-        float a = stiffness * (target - x) - damping * v;
-        v += a * dt;
-        x += v * dt;
+        if (Motion.Reduced) { x = target; v = 0; return x; }
+        // fixed 1/240 s sub-steps: identical motion at any refresh rate, and stable after a hitch
+        float left = Motion.Dt;
+        while (left > 0f)
+        {
+            float dt = Math.Min(left, 1f / 240f);
+            v += (stiffness * (target - x) - damping * v) * dt;
+            x += v * dt;
+            left -= dt;
+        }
         return x;
     }
 

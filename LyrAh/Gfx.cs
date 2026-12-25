@@ -42,43 +42,38 @@ internal static class Gfx
 		}
 	}
 
-	public static readonly string[] FontFamilies = new string[8] { "Segoe UI", "Arial", "Georgia", "Trebuchet MS", "Verdana", "Tahoma", "Times New Roman", "Consolas" };
+	public static readonly string[] FontFamilies = new string[9] { "Inter", "Segoe UI", "Arial", "Georgia", "Trebuchet MS", "Verdana", "Tahoma", "Times New Roman", "Consolas" };
 
-	public static readonly SKTypeface Serif = SKTypeface.FromFamilyName("Georgia", SKFontStyle.Bold) ?? SKTypeface.Default;
+	// FromFamilyName never returns null: a missing family silently becomes the system default,
+	// so "Cascadia Code" could draw code in a proportional face. Both are bundled instead.
+	public static SKTypeface Serif => Looks.Serif;
 
-	public static readonly SKTypeface Mono = SKTypeface.FromFamilyName("Cascadia Code") ?? SKTypeface.FromFamilyName("Consolas") ?? SKTypeface.Default;
+	public static SKTypeface Mono => Looks.Mono;
 
 	public static readonly SKTypeface Emoji = SKTypeface.FromFamilyName("Segoe UI Emoji")
 		?? SKTypeface.FromFamilyName("Noto Color Emoji")
 		?? SKTypeface.Default;
 
-	public static SKTypeface Bold { get; private set; } = Glass.Heavy;
+	/// <summary>Lyric faces: the user's font when one is chosen, otherwise the bundled Inter.</summary>
+	public static SKTypeface Bold { get; private set; } = Looks.Display;
 
-	public static SKTypeface Regular { get; private set; } = Glass.Text;
+	public static SKTypeface Regular { get; private set; } = Looks.Body;
 
 	public static void SetFont(string? family)
 	{
-		if (string.IsNullOrWhiteSpace(family) || family == "Segoe UI")
-		{
-			Bold = Glass.Heavy;
-			Regular = Glass.Text;
-			return;
-		}
-		Bold = SKTypeface.FromFamilyName(family, SKFontStyle.Bold) ?? Glass.Heavy;
-		Regular = SKTypeface.FromFamilyName(family, SKFontStyle.Normal) ?? Glass.Text;
+		Bold = Looks.Display;
+		Regular = Looks.Body;
+		if (string.IsNullOrWhiteSpace(family) || family == "Inter") return;
+		SKTypeface? bold = SKTypeface.FromFamilyName(family, SKFontStyle.Bold);
+		// an uninstalled family comes back as the system default: keep Inter instead
+		if (bold == null || !string.Equals(bold.FamilyName, family, StringComparison.OrdinalIgnoreCase)) return;
+		Bold = bold;
+		Regular = SKTypeface.FromFamilyName(family, SKFontStyle.Normal) ?? Looks.Body;
 	}
 
 	public static float Measure(string text, SKTypeface face, float size) => Glyphs.Measure(text, face, size);
 
-	public static (float Ascent, float Descent) Metrics(SKTypeface face, float size)
-	{
-		using SKPaint sKPaint = new SKPaint
-		{
-			Typeface = face,
-			TextSize = size
-		};
-		return (Ascent: sKPaint.FontMetrics.Ascent, Descent: sKPaint.FontMetrics.Descent);
-	}
+	public static (float Ascent, float Descent) Metrics(SKTypeface face, float size) => Glyphs.Metrics(face, size);
 
 	public static void Text(SKCanvas canvas, string text, float x, float baseline, SKTypeface face, float size, SKColor color, SKPaint? extra = null)
 	{
@@ -156,76 +151,5 @@ internal static class Gfx
 	public static double Standard(double t)
 	{
 		return Bezier(0.4, 0.0, 0.2, 1.0, t);
-	}
-
-	public static void KaraokeLine(SKCanvas canvas, IReadOnlyList<WordSpan> spans, double pos, float cx, float cy, SKTypeface face, float size, SKColor sung, SKColor unsung, bool icons = false, float maxW = 0f)
-	{
-		SKTypeface face2 = face;
-		if (spans.Count == 0)
-		{
-			return;
-		}
-		if (!Theme.MatchCover)
-		{
-			SKColor? lyric = Theme.Lyric;
-			if (lyric.HasValue)
-			{
-				SKColor valueOrDefault = lyric.GetValueOrDefault();
-				unsung = valueOrDefault;
-			}
-			lyric = Theme.Highlight;
-			if (lyric.HasValue)
-			{
-				SKColor valueOrDefault2 = lyric.GetValueOrDefault();
-				sung = valueOrDefault2;
-			}
-		}
-		float[] array = spans.Select((WordSpan s) => Measure(s.Text, face2, size)).ToArray();
-		float num = Measure(" ", face2, size);
-		float num2 = array.Sum() + num * (float)(spans.Count - 1);
-		if (maxW > 0f && num2 > maxW)
-		{
-			float num3 = maxW / num2;
-			size *= num3;
-			array = spans.Select((WordSpan s) => Measure(s.Text, face2, size)).ToArray();
-			num = Measure(" ", face2, size);
-			num2 = array.Sum() + num * (float)(spans.Count - 1);
-		}
-		float num4 = cx - num2 / 2f;
-		(float Ascent, float Descent) tuple = Metrics(face2, size);
-		float item = tuple.Ascent;
-		float item2 = tuple.Descent;
-		float num5 = cy - (item + item2) / 2f;
-		for (int i = 0; i < spans.Count; i++)
-		{
-			double num6 = Prog(spans[i], pos);
-			Text(canvas, spans[i].Text, num4, num5, face2, size, unsung);
-			if (num6 > 0.0)
-			{
-				canvas.Save();
-				canvas.ClipRect(new SKRect(num4, 0f, num4 + array[i] * (float)num6, 100000f));
-				Text(canvas, spans[i].Text, num4, num5, face2, size, sung);
-				canvas.Restore();
-			}
-			if (icons)
-			{
-				string text = IconMap.For(spans[i].Text);
-				if (text != null)
-				{
-					float size2 = size * 0.52f;
-					float num7 = Measure(text, Emoji, size2);
-					var (num8, num9) = Metrics(Emoji, size2);
-					Text(canvas, text, num4 + array[i] / 2f - num7 / 2f, num5 - size * 0.95f - (num8 + num9) / 2f, Emoji, size2, new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, (byte)((num6 > 0.0) ? 235u : 110u)));
-				}
-			}
-			num4 += array[i] + num;
-		}
-	}
-
-	public static void CentreLine(SKCanvas canvas, string text, float cx, float cy, SKTypeface face, float size, SKColor color)
-	{
-		float num = Measure(text, face, size);
-		var (num2, num3) = Metrics(face, size);
-		Text(canvas, text, cx - num / 2f, cy - (num2 + num3) / 2f, face, size, color);
 	}
 }

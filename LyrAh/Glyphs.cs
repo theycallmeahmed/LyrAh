@@ -21,6 +21,7 @@ internal static class Glyphs
     private static SKTypeface? _naskh;
     private static SKTypeface? _symbols;
     private static SKTypeface? _sans;
+    private static SKTypeface? _nastaliq;
     private static bool _loaded;
     private static readonly Dictionary<(IntPtr, int), SKTypeface> Cache = new();
     private static readonly SKFontManager Managers = SKFontManager.Default;
@@ -34,6 +35,7 @@ internal static class Glyphs
         TryLoad("NotoNaskhArabic-Variable.ttf", t => _naskh = t);
         TryLoad("NotoSansSymbols-Variable.ttf", t => _symbols = t);
         TryLoad("NotoSans-Variable.ttf", t => _sans = t);
+        TryLoad("NotoNastaliqUrdu.ttf", t => _nastaliq = t);
         foreach (var t in new[] { _emoji, _arabic, _naskh, _symbols, _sans })
             if (t != null) Bundled.Add(t);
     }
@@ -122,6 +124,12 @@ internal static class Glyphs
         get { EnsureLoaded(); return _naskh ?? _arabic ?? SKTypeface.FromFamilyName("Noto Nastaliq Urdu") ?? SKTypeface.Default; }
     }
 
+    /// <summary>The hanging Urdu script. Bundled, so it no longer depends on an optional Windows font.</summary>
+    public static SKTypeface Nastaliq
+    {
+        get { EnsureLoaded(); return _nastaliq ?? Arabic; }
+    }
+
     public static bool HasGlyph(SKTypeface face, int codepoint)
     {
         if (face == null) return false;
@@ -141,6 +149,18 @@ internal static class Glyphs
 
     public static bool NeedsShaping(int cp) => IsArabic(cp) || (cp >= 0x0590 && cp <= 0x05FF);
 
+    /// <summary>True when the first strongly directional character reads right to left (Urdu, Arabic, Hebrew).</summary>
+    public static bool IsRtl(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (NeedsShaping(rune.Value)) return true;
+            if (System.Text.Rune.IsLetter(rune)) return false;
+        }
+        return false;
+    }
+
     public readonly struct Run
     {
         public readonly string Text;
@@ -149,20 +169,61 @@ internal static class Glyphs
         public Run(string text, SKTypeface face, bool shape) { Text = text; Face = face; Shape = shape; }
     }
 
+    // Everything below is cached: splitting a string into runs, measuring it and turning it into
+    // glyphs used to happen from scratch several times per word per frame (with a new HarfBuzz
+    // shaper for every Arabic word), which was most of the render loop's garbage.
+    private const float Unit = 100f;
+    /// <summary>One frame at a time: the stage, the gallery preview and thumbnails share style state.</summary>
+    public static readonly object DrawGate = new();
+
+    private static readonly object TextGate = new();
+    private static readonly Dictionary<(string, IntPtr), List<Run>> RunCache = new();
+    private static readonly Dictionary<(string, IntPtr), float> WidthCache = new();
+    private static readonly Dictionary<(string, IntPtr, int, int), (SKTextBlob Blob, long Used)> BlobCache = new();
+    private static readonly Dictionary<IntPtr, SKShaper> Shapers = new();
+    private static readonly Dictionary<IntPtr, (float Asc, float Desc)> MetricCache = new();
+    private static long _tick;
+
+    /// <summary>Visual-order runs. Spaces between two right-to-left words stay in their run, and a
+    /// right-to-left line lays its runs out from the right, so Urdu reads in the right order.</summary>
     public static List<Run> Runs(string text, SKTypeface preferred)
     {
-        var list = new List<Run>();
-        if (string.IsNullOrEmpty(text)) return list;
         preferred ??= SKTypeface.Default;
+        if (string.IsNullOrEmpty(text)) return new List<Run>();
+        lock (TextGate)
+        {
+            var key = (text, preferred.Handle);
+            if (RunCache.TryGetValue(key, out var hit)) return hit;
+            if (RunCache.Count > 2000) RunCache.Clear();
+            return RunCache[key] = BuildRuns(text, preferred);
+        }
+    }
+
+    private static List<Run> BuildRuns(string text, SKTypeface preferred)
+    {
+        var list = new List<Run>();
         EnsureLoaded();
+        var runes = new List<int>();
+        foreach (var rune in text.EnumerateRunes()) runes.Add(rune.Value);
+        var shaped = new bool[runes.Count];
+        for (int i = 0; i < runes.Count; i++) shaped[i] = NeedsShaping(runes[i]);
+        // neutrals enclosed by right-to-left text join it
+        for (int i = 0; i < runes.Count; i++)
+        {
+            if (shaped[i] || i == 0 || !shaped[i - 1]) continue;
+            int j = i;
+            while (j < runes.Count && !NeedsShaping(runes[j]) && !System.Text.Rune.IsLetterOrDigit(new System.Text.Rune(runes[j])) && !IsEmoji(runes[j])) j++;
+            if (j < runes.Count && NeedsShaping(runes[j]))
+                for (int k = i; k < j; k++) shaped[k] = true;
+        }
         var buf = new System.Text.StringBuilder();
         SKTypeface? cur = null;
         bool shape = false;
-        foreach (var rune in text.EnumerateRunes())
+        for (int i = 0; i < runes.Count; i++)
         {
-            int cp = rune.Value;
-            var face = For(preferred, cp);
-            bool sh = NeedsShaping(cp);
+            int cp = runes[i];
+            bool sh = shaped[i];
+            SKTypeface face = sh && !NeedsShaping(cp) && cur != null && shape && HasGlyph(cur, cp) ? cur : For(preferred, cp);
             // keep emoji ZWJ sequences on the emoji face
             if (IsEmoji(cp) && _emoji != null && HasGlyph(_emoji, cp)) face = _emoji;
             if (cur == null) { cur = face; shape = sh; }
@@ -173,19 +234,44 @@ internal static class Glyphs
                 cur = face;
                 shape = sh;
             }
-            buf.Append(rune.ToString());
+            buf.Append(char.ConvertFromUtf32(cp));
         }
         if (buf.Length > 0 && cur != null) list.Add(new Run(buf.ToString(), cur, shape));
+        if (list.Count > 1 && IsRtl(text)) list.Reverse();
         return list;
+    }
+
+    private static SKFont FontFor(SKTypeface face, float size) => new SKFont(face, size)
+    {
+        Subpixel = true,
+        LinearMetrics = true,
+        Hinting = SKFontHinting.None,
+        // Greyscale: ClearType fringes are visible on a TV and wrong over moving artwork.
+        Edging = SKFontEdging.Antialias
+    };
+
+    private static SKShaper ShaperFor(SKTypeface face)
+    {
+        if (!Shapers.TryGetValue(face.Handle, out var s)) Shapers[face.Handle] = s = new SKShaper(face);
+        return s;
     }
 
     public static float Measure(string text, SKTypeface face, float size)
     {
         if (string.IsNullOrEmpty(text)) return 0;
-        float w = 0;
-        foreach (var run in Runs(text, face))
-            w += MeasureRun(run, size);
-        return w;
+        face ??= SKTypeface.Default;
+        lock (TextGate)
+        {
+            var key = (text, face.Handle);
+            if (!WidthCache.TryGetValue(key, out float unit))
+            {
+                if (WidthCache.Count > 4000) WidthCache.Clear();
+                unit = 0;
+                foreach (var run in Runs(text, face)) unit += MeasureRun(run, Unit);
+                WidthCache[key] = unit;
+            }
+            return unit * size / Unit;
+        }
     }
 
     /// <summary>Tight ink bounds of a string: the width actually painted and
@@ -199,60 +285,128 @@ internal static class Glyphs
         var runs = Runs(text, face);
         if (runs.Count != 1 || runs[0].Shape)
             return (Measure(text, face, size), 0f);
-        using var paint = new SKPaint { Typeface = runs[0].Face, TextSize = size, IsAntialias = true };
-        var bounds = new SKRect();
-        paint.MeasureText(runs[0].Text, ref bounds);
+        using var font = FontFor(runs[0].Face, size);
+        font.MeasureText(runs[0].Face.GetGlyphs(runs[0].Text), out SKRect bounds);
         return (bounds.Width, bounds.Left);
     }
 
     public static float MeasureRun(Run run, float size)
     {
-        using var paint = new SKPaint { Typeface = run.Face, TextSize = size, IsAntialias = true };
         if (run.Shape)
         {
             try
             {
-                using var shaper = new SKShaper(run.Face);
-                return shaper.Shape(run.Text, paint).Width;
+                using var paint = new SKPaint { Typeface = run.Face, TextSize = size, SubpixelText = true };
+                return ShaperFor(run.Face).Shape(run.Text, paint).Width;
             }
             catch { }
         }
-        return paint.MeasureText(run.Text);
+        using var font = FontFor(run.Face, size);
+        return font.MeasureText(run.Face.GetGlyphs(run.Text));
     }
+
+    [ThreadStatic] private static SKPaint? _fill;
 
     public static void Draw(SKCanvas canvas, string text, float x, float baseline, SKTypeface face, float size, SKColor color, float trackingEm = 0)
     {
-        if (string.IsNullOrEmpty(text)) return;
-        float x0 = x;
-        int totalChars = text.Length;
-        int drawn = 0;
-        foreach (var run in Runs(text, face))
+        _fill ??= new SKPaint { IsAntialias = true };
+        _fill.Color = color;
+        Draw(canvas, text, x, baseline, face, size, _fill, trackingEm);
+    }
+
+    /// <summary>Draws with a caller-supplied paint, so text can carry a gradient or a blur.</summary>
+    public static void Draw(SKCanvas canvas, string text, float x, float baseline, SKTypeface face, float size, SKPaint paint, float trackingEm = 0)
+    {
+        if (string.IsNullOrEmpty(text) || size < 0.5f || paint.Color.Alpha == 0) return;
+        // Quarter-pixel size steps keep springing text smooth while letting the glyphs be reused.
+        float q = Math.Max(1f, (float)Math.Round(size * 4f) / 4f);
+        float k = size / q;
+        SKTextBlob? blob = Blob(text, face ?? SKTypeface.Default, q, trackingEm);
+        if (blob == null) return;
+        canvas.Save();
+        canvas.Translate(x, baseline);
+        if (Math.Abs(k - 1f) > 0.0005f) canvas.Scale(k);
+        canvas.DrawText(blob, 0, 0, paint);
+        canvas.Restore();
+    }
+
+    private static SKTextBlob? Blob(string text, SKTypeface face, float size, float tracking)
+    {
+        lock (TextGate)
         {
-            using var paint = new SKPaint { Typeface = run.Face, TextSize = size, IsAntialias = true, Color = color, SubpixelText = true };
-            using var font = new SKFont(run.Face, size) { Subpixel = true, Edging = SKFontEdging.SubpixelAntialias };
-            if (run.Shape)
+            var key = (text, face.Handle, (int)Math.Round(size * 4f), (int)Math.Round(tracking * 10000f));
+            _tick++;
+            if (BlobCache.TryGetValue(key, out var hit))
             {
-                try
-                {
-                    using var shaper = new SKShaper(run.Face);
-                    canvas.DrawShapedText(shaper, run.Text, x0, baseline, paint);
-                    x0 += shaper.Shape(run.Text, paint).Width;
-                    drawn += run.Text.Length;
-                    continue;
-                }
-                catch { }
+                BlobCache[key] = (hit.Blob, _tick);
+                return hit.Blob;
             }
-            canvas.DrawText(run.Text, x0, baseline, font, paint);
-            x0 += paint.MeasureText(run.Text);
-            if (trackingEm != 0 && drawn + run.Text.Length < totalChars)
-                x0 += trackingEm * size * Math.Max(0, run.Text.Length);
-            drawn += run.Text.Length;
+            if (BlobCache.Count > 1500)
+            {
+                // drop everything not drawn recently; blobs still referenced by the GPU stay alive natively
+                long old = _tick - 600;
+                var dead = new List<(string, IntPtr, int, int)>();
+                foreach (var kv in BlobCache) if (kv.Value.Used < old) dead.Add(kv.Key);
+                foreach (var d in dead) { BlobCache[d].Blob.Dispose(); BlobCache.Remove(d); }
+            }
+            using var builder = new SKTextBlobBuilder();
+            float pen = 0;
+            float gap = tracking * size;
+            foreach (var run in Runs(text, face))
+            {
+                using var font = FontFor(run.Face, size);
+                if (run.Shape)
+                {
+                    try
+                    {
+                        using var paint = new SKPaint { Typeface = run.Face, TextSize = size, SubpixelText = true };
+                        var res = ShaperFor(run.Face).Shape(run.Text, paint);
+                        var ids = new ushort[res.Codepoints.Length];
+                        var pts = new SKPoint[ids.Length];
+                        for (int i = 0; i < ids.Length; i++)
+                        {
+                            ids[i] = (ushort)res.Codepoints[i];
+                            pts[i] = new SKPoint(res.Points[i].X + pen, res.Points[i].Y);
+                        }
+                        if (ids.Length > 0)
+                        {
+                            var pb = builder.AllocatePositionedRun(font, ids.Length);
+                            pb.SetGlyphs(ids);
+                            pb.SetPositions(pts);
+                        }
+                        pen += res.Width;
+                        continue;
+                    }
+                    catch { }
+                }
+                ushort[] glyphs = run.Face.GetGlyphs(run.Text);
+                if (glyphs.Length == 0) continue;
+                var adv = new float[glyphs.Length];
+                font.GetGlyphWidths(glyphs, adv, Span<SKRect>.Empty);
+                var xs = new float[glyphs.Length];
+                for (int i = 0; i < glyphs.Length; i++) { xs[i] = pen; pen += adv[i] + gap; }
+                var hb = builder.AllocateHorizontalRun(font, glyphs.Length, 0f);
+                hb.SetGlyphs(glyphs);
+                hb.SetPositions(xs);
+            }
+            SKTextBlob? blob = builder.Build();
+            if (blob != null) BlobCache[key] = (blob, _tick);
+            return blob;
         }
     }
 
     public static (float Ascent, float Descent) Metrics(SKTypeface face, float size)
     {
-        using var p = new SKPaint { Typeface = face ?? SKTypeface.Default, TextSize = size };
-        return (p.FontMetrics.Ascent, p.FontMetrics.Descent);
+        face ??= SKTypeface.Default;
+        lock (TextGate)
+        {
+            if (!MetricCache.TryGetValue(face.Handle, out var m))
+            {
+                using var font = FontFor(face, Unit);
+                var fm = font.Metrics;
+                MetricCache[face.Handle] = m = (fm.Ascent / Unit, fm.Descent / Unit);
+            }
+            return (m.Asc * size, m.Desc * size);
+        }
     }
 }

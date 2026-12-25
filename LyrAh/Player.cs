@@ -46,6 +46,9 @@ public sealed class Player : IDisposable
 
 	private Dictionary<string, double> _offsets;
 
+	/// <summary>Held while a frame is drawn and while the track, lyrics or cover are swapped.</summary>
+	internal object FrameGate { get; } = new object();
+
 	public TrackSnapshot? Snapshot { get; private set; }
 
 	public List<LyricLine>? Lines { get; private set; }
@@ -53,6 +56,9 @@ public sealed class Player : IDisposable
 	public bool RealTiming { get; private set; }
 
 	public bool LyricsLoading { get; private set; }
+
+	/// <summary>The lyrics servers could not be reached for this track. Retried until they can.</summary>
+	public bool LyricsOffline { get; private set; }
 
 	public SKBitmap? Cover { get; private set; }
 
@@ -79,11 +85,14 @@ public sealed class Player : IDisposable
 	public int CurrentLineIndex { get; private set; } = -1;
 
 
-	public double Position
+	/// <summary>The playhead the current frame should draw. Smoothed by <see cref="Tick"/>.</summary>
+	public double Position => _clock.Elapsed.TotalSeconds - _shownAt < 0.25 ? _shown : LivePosition();
+
+	private double LivePosition()
 	{
-		get
+		TrackSnapshot? snapshot = Snapshot;
 		{
-			if ((object)Snapshot == null)
+			if ((object?)snapshot == null)
 			{
 				return 0.0;
 			}
@@ -104,7 +113,7 @@ public sealed class Player : IDisposable
 			{
 				num += value;
 			}
-			return Math.Clamp(num, 0.0, Math.Max(Snapshot.DurationSec, 0.0));
+			return Math.Clamp(num, 0.0, Math.Max(snapshot.DurationSec, 0.0));
 		}
 	}
 
@@ -115,6 +124,27 @@ public sealed class Player : IDisposable
 		_cfg = cfg;
 		_offsets = cfg.LoadOffsets();
 		_ = RunAsync(_cts.Token);
+	}
+
+	/// <summary>A self-playing sample track, so the gallery can show styles before any music has played.</summary>
+	private Player(Config cfg, bool sample)
+	{
+		_cfg = cfg;
+		_offsets = new Dictionary<string, double>();
+		Lines = Demo.Lines();
+		Tick();
+		ApplySample();
+		SetCover(Demo.Cover());
+	}
+
+	internal static Player Sample(Config cfg) => new Player(cfg, true);
+
+	private void ApplySample()
+	{
+		Snapshot = new TrackSnapshot(Demo.TrackId, Demo.Title, "Sample song", Demo.Duration, 7.5, true, null);
+		_trackId = Demo.TrackId;
+		_playing = true;
+		CommitAnchor(Snapshot, _clock.Elapsed.TotalSeconds);
 	}
 
 	private static SKColor LerpColor(SKColor a, SKColor b, double t)
@@ -200,11 +230,14 @@ public sealed class Player : IDisposable
 	{
 		if ((object)Snapshot == null)
 			return;
-		Snapshot = null;
-		Lines = null;
+		lock (FrameGate)
+		{
+			Snapshot = null;
+			Lines = null;
+			CurrentLineIndex = -1;
+		}
 		RealTiming = false;
 		LyricsLoading = false;
-		CurrentLineIndex = -1;
 		_trackId = null;
 		_playing = false;
 		_anchorStamp = null;
@@ -250,9 +283,12 @@ public sealed class Player : IDisposable
 		if (num && snap.TrackId != null)
 		{
 			_trackId = snap.TrackId;
-			Lines = null;
+			lock (FrameGate)
+			{
+				Lines = null;
+				CurrentLineIndex = -1;
+			}
 			RealTiming = false;
-			CurrentLineIndex = -1;
 			this.TrackChanged?.Invoke();
 			_ = LoadTrackAssetsAsync(snap);
 		}
@@ -276,6 +312,7 @@ public sealed class Player : IDisposable
 	private async Task LoadTrackAssetsAsync(TrackSnapshot snap)
 	{
 		LyricsLoading = true;
+		LyricsOffline = false;
 		if (Demo.Enabled && snap.TrackId == Demo.TrackId)
 		{
 			Lines = Demo.Lines();
@@ -292,7 +329,21 @@ public sealed class Player : IDisposable
 			await coverTask;
 			if (!(Snapshot?.TrackId != snap.TrackId) && (object)lyrics != null)
 			{
-				Lines = lyrics.Lines;
+				lock (FrameGate) Lines = lyrics.Lines;
+				RealTiming = lyrics.RealTiming;
+			}
+			while (lyrics is null && Lyrics.Unreachable && Snapshot?.TrackId == snap.TrackId && !_cts.IsCancellationRequested)
+			{
+				LyricsLoading = false;
+				LyricsOffline = true;
+				await Task.Delay(TimeSpan.FromSeconds(15.0), _cts.Token);
+				if (Snapshot?.TrackId != snap.TrackId) return;
+				lyrics = await Lyrics.FetchAsync(snap.Artist, snap.Title, snap.DurationSec);
+				if (Snapshot?.TrackId != snap.TrackId) return;
+				if (Lyrics.Unreachable) continue;
+				LyricsOffline = false;
+				if (lyrics is null) break;
+				lock (FrameGate) Lines = lyrics.Lines;
 				RealTiming = lyrics.RealTiming;
 			}
 		}
@@ -347,11 +398,14 @@ public sealed class Player : IDisposable
 		}
 	}
 
+	private double _coverT = 1.0;
+
 	private void SetCover(SKBitmap bmp)
 	{
 		PrevCover = Cover;
 		Cover = bmp;
-		CoverFade = 0.0;
+		_coverT = PrevCover == null ? 1.0 : 0.0;
+		CoverFade = _coverT;
 		ExtractPalette(bmp);
 	}
 
@@ -490,7 +544,9 @@ public sealed class Player : IDisposable
 				{
 					SKColor pixel = sKBitmap.GetPixel(j, i);
 					pixel.ToHsl(out var _, out var s, out var l);
-					if (!(l < 0.08f) && !(l > 0.95f))
+					// ToHsl reports 0–100. This used to test 0.08/0.95, which rejected every pixel that
+					// was not black, so the accent never left its default blue.
+					if (l > 8f && l < 95f)
 					{
 						double num5 = Math.Pow((double)s / 100.0, 2.0) + 0.04;
 						num += (double)(int)pixel.Red * num5;
@@ -512,44 +568,124 @@ public sealed class Player : IDisposable
 		}
 	}
 
+	private double _tickAt;
+
+	private double _shown;
+
+	private double _shownAt = -10.0;
+
+	private double _accentT = 1.0;
+
+	private SKColor _fromAccent, _fromAccent2;
+
+	private readonly SKColor[] _fromEdges = new SKColor[4];
+
+	private SKColor _aimAccent;
+
+	private SKColor[]? _aimEdges;
+
+	/// <summary>How long a palette or cover takes to cross over, in seconds.</summary>
+	private const double PaletteSeconds = 1.1;
+
+	private const double CoverSeconds = 0.9;
+
 	public void Tick()
 	{
-		Accent = LerpColor(Accent, _targetAccent, 0.07);
-		Accent2 = LerpColor(Accent2, _targetAccent2, 0.07);
-		for (int i = 0; i < 4; i++)
+		double now = _clock.Elapsed.TotalSeconds;
+		double dt = Math.Clamp(now - _tickAt, 0.0, 0.1);
+		_tickAt = now;
+
+		// Palette: a timed, eased crossfade from what is on screen now to the new cover's colours.
+		// (The old per-frame lerp truncated to bytes, so it stalled short of the target.)
+		if (_aimAccent != _targetAccent || !ReferenceEquals(_aimEdges, _targetEdges))
 		{
-			EdgeColors[i] = LerpColor(EdgeColors[i], _targetEdges[i], 0.07);
+			_aimAccent = _targetAccent;
+			_aimEdges = _targetEdges;
+			_fromAccent = Accent;
+			_fromAccent2 = Accent2;
+			Array.Copy(EdgeColors, _fromEdges, 4);
+			_accentT = 0.0;
 		}
-		if (CoverFade < 1.0)
+		if (_accentT < 1.0)
 		{
-			CoverFade = Math.Min(1.0, CoverFade + 0.035);
+			_accentT = Math.Min(1.0, _accentT + dt / PaletteSeconds);
+			double e = Motion.InOut(_accentT);
+			Accent = LerpColor(_fromAccent, _targetAccent, e);
+			Accent2 = LerpColor(_fromAccent2, _targetAccent2, e);
+			for (int i = 0; i < 4; i++)
+			{
+				EdgeColors[i] = LerpColor(_fromEdges[i], _targetEdges[i], e);
+			}
 		}
-		if (Lines == null || Lines.Count == 0)
+		if (_coverT < 1.0)
+		{
+			_coverT = Math.Min(1.0, _coverT + dt / CoverSeconds);
+			CoverFade = Motion.InOut(_coverT);
+		}
+
+		// Playhead: one stable value per frame. Small corrections from the media session are eased in
+		// over a few frames; real seeks (and pauses) land at once.
+		if (Snapshot?.Artist == "Sample song" && LivePosition() > 46.0) ApplySample();
+		double live = LivePosition();
+		double next = _shown + (_playing ? dt * (_anchorRate > 0.0 ? _anchorRate : 1.0) : 0.0);
+		double err = live - next;
+		_shown = !_playing || Math.Abs(err) > 0.35 || now - _shownAt > 0.25 ? live : next + err * (1.0 - Math.Exp(-dt * 7.0));
+		_shownAt = now;
+
+		List<LyricLine>? lines = Lines;
+		if (lines == null || lines.Count == 0)
 		{
 			CurrentLineIndex = -1;
 			return;
 		}
-		double position = Position;
-		int currentLineIndex = -1;
-		for (int j = 0; j < Lines.Count && Lines[j].Start <= position; j++)
+		double position = _shown;
+		int lo = 0, hi = lines.Count - 1, found = -1;
+		while (lo <= hi)
 		{
-			currentLineIndex = j;
+			int mid = (lo + hi) / 2;
+			if (lines[mid].Start <= position) { found = mid; lo = mid + 1; }
+			else hi = mid - 1;
 		}
-		CurrentLineIndex = currentLineIndex;
+		CurrentLineIndex = found;
 	}
+
+	private static readonly List<WordSpan> NoSpans = new List<WordSpan>();
+
+	private readonly Dictionary<int, List<WordSpan>> _estimated = new Dictionary<int, List<WordSpan>>();
+
+	private List<LyricLine>? _estimatedFor;
 
 	public List<WordSpan> SpansFor(int idx)
 	{
-		if (Lines == null || idx < 0 || idx >= Lines.Count)
+		List<LyricLine>? lines = Lines;
+		if (lines == null || idx < 0 || idx >= lines.Count)
 		{
-			return new List<WordSpan>();
+			return NoSpans;
 		}
-		return Lines[idx].Words ?? Lyrics.EstimateSpans(Lines, idx, Snapshot?.DurationSec ?? 0.0);
+		List<WordSpan>? words = lines[idx].Words;
+		if (words != null)
+		{
+			return words;
+		}
+		// Line-timed songs: estimate each line's word timing once, not several times a frame.
+		lock (_estimated)
+		{
+			if (!ReferenceEquals(_estimatedFor, lines))
+			{
+				_estimated.Clear();
+				_estimatedFor = lines;
+			}
+			if (!_estimated.TryGetValue(idx, out List<WordSpan>? spans))
+			{
+				_estimated[idx] = spans = Lyrics.EstimateSpans(lines, idx, Snapshot?.DurationSec ?? 0.0);
+			}
+			return spans;
+		}
 	}
 
 	public void Dispose()
 	{
 		_cts.Cancel();
-		_smtc.Dispose();
+		_smtc?.Dispose();
 	}
 }

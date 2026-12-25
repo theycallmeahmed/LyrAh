@@ -2,23 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SkiaSharp;
-using SkiaSharp.HarfBuzz;
 
 namespace LyrAh;
 
-internal static class Styles
+/// <summary>The typographic lyric styles. Coordinates are design units (at least 1920×1080).</summary>
+internal static partial class Styles
 {
-	private static float _msgScroll = -1f;
-
-	private static readonly System.Diagnostics.Stopwatch _msgClock =
-		System.Diagnostics.Stopwatch.StartNew();
-
-	private static double _msgLastT;
-
-	private static string _msgCacheTrack = "";
-
-	private static readonly Dictionary<(string Text, int Size, int MaxW), (List<string> wrapped, float bw, float bh, float inkShift)> _msgLay = new();
-
 	/// <summary>0 = everything, 1 = background only, 2 = lyrics only.</summary>
 	public static int Pass;
 
@@ -26,1053 +15,862 @@ internal static class Styles
 
 	private static bool PaintFg => Pass != 1;
 
+	private static readonly HashSet<string> Own = new() { "aurora", "canvas", "glow", "editorial", "codestyle", "imessage", "urdu", "museum", "tuner", "flow", "swiss" };
+
+	/// <summary>True when the style paints its own background instead of the user's chosen one.</summary>
+	public static bool OwnsBackground(string style) =>
+		Own.Contains(style) || NativeStyles.Ids.Contains(style) || Cinema.Ids.Contains(style) || LyricLooks.Ids.Contains(style);
+
+	/// <summary>True for paper-coloured styles, where the credit has to be dark.</summary>
+	public static bool IsLight(string style, Player player) => style switch
+	{
+		"editorial" => true,
+		"swiss" => SwissStyle.IsLight(player),
+		"museum" => true,
+		_ => false
+	};
+
 	public static void Draw(string style, SKCanvas canvas, Player player, float w, float h, double pulse, double time)
 	{
-		List<LyricLine> lines = player.Lines;
-		if (lines == null || lines.Count == 0)
+		if (player.Lines is not { Count: > 0 } || style == null) return;
+		if (NativeStyles.TryDraw(style, canvas, player, w, h, pulse, time)) return;
+		if (Cinema.TryDraw(style, canvas, player, w, h, pulse, time)) return;
+		if (LyricLooks.TryDraw(style, canvas, player, w, h, pulse, time)) return;
+		switch (style)
 		{
-			return;
-		}
-		Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		_ = player.Position;
-		if (style == null)
-		{
-			return;
-		}
-		if (NativeStyles.TryDraw(style, canvas, player, w, h, pulse, time))
-		{
-			return;
-		}
-		if (Cinema.TryDraw(style, canvas, player, w, h, pulse, time))
-		{
-			return;
-		}
-		if (LyricLooks.TryDraw(style, canvas, player, w, h, pulse, time))
-		{
-			return;
-		}
-		switch (style.Length)
-		{
-		case 6:
-			switch (style[0])
-			{
-			case 'a':
-				if (style == "aurora")
-				{
-					Aurora(canvas, player, w, h, time, withLines: true);
-				}
-				break;
-			case 'c':
-				if (style == "canvas")
-				{
-					LivingCanvas(canvas, player, w, h);
-				}
-				break;
-			case 'p':
-				if (style == "poster")
-				{
-					Poster(canvas, player, w, h);
-				}
-				break;
-			}
-			break;
-		case 4:
-			switch (style[0])
-			{
-			case 'g':
-				if (style == "glow")
-				{
-					Glow(canvas, player, w, h, pulse, time);
-				}
-				break;
-			case 'u':
-				if (style == "urdu")
-				{
-					Urdu(canvas, player, w, h, time);
-				}
-				break;
-			case 's':
-				if (style == "ship")
-				{
-					Ship(canvas, player, w, h);
-				}
-				break;
-			}
-			break;
-		case 7:
-			switch (style[0])
-			{
-			case 'i':
-				if (style == "inkfall")
-				{
-					Inkfall(canvas, player, w, h);
-				}
-				break;
-			case 'f':
-				if (style == "fisheye")
-				{
-					Fisheye(canvas, player, w, h, icons: false);
-				}
-				break;
-			}
-			break;
-		case 9:
-			switch (style[0])
-			{
-			case 'e':
-				if (style == "editorial")
-				{
-					Editorial(canvas, player, w, h);
-				}
-				break;
-			case 'c':
-				if (style == "codestyle")
-				{
-					Codestyle(canvas, player, w, h, icons: false, time);
-				}
-				break;
-			}
-			break;
-		case 8:
-			switch (style[0])
-			{
-			case 'i':
-				if (style == "imessage")
-				{
-					Imessage(canvas, player, w, h);
-				}
-				break;
-			case 'b':
-				if (style == "branches")
-				{
-					Branches(canvas, player, w, h);
-				}
-				break;
-			}
-			break;
-		case 13:
-			if (style == "fisheyevisual")
-			{
-				Fisheye(canvas, player, w, h, icons: true);
-			}
-			break;
-		case 15:
-			if (style == "codestylevisual")
-			{
-				Codestyle(canvas, player, w, h, icons: true, time);
-			}
-			break;
-		case 5:
-			if (style == "stack")
-			{
-				Stack(canvas, player, w, h);
-			}
-			break;
-		case 3:
-			if (style == "web")
-			{
-				Web(canvas, player, w, h);
-			}
-			break;
-		case 10:
-		case 11:
-		case 12:
-		case 14:
-			break;
+		case "constellation": if (PaintFg) Constellation(canvas, player, w, h, time); break;
+		case "poster": if (PaintFg) PosterStyle.Draw(canvas, player, w, h); break;
+		case "aurora": Aurora(canvas, player, w, h, time, withLines: true); break;
+		case "canvas": LivingCanvas(canvas, player, w, h, time); break;
+		case "glow": Glow(canvas, player, w, h, pulse, time); break;
+		case "inkfall": if (PaintFg) Inkfall(canvas, player, w, h); break;
+		case "fisheye": if (PaintFg) Fisheye(canvas, player, w, h); break;
+		case "editorial": Editorial(canvas, player, w, h); break;
+		case "codestyle": Codestyle(canvas, player, w, h, time); break;
+		case "imessage": Messages(canvas, player, w, h, time); break;
+		case "urdu": Urdu(canvas, player, w, h, time); break;
+		case "stack": if (PaintFg) Stack(canvas, player, w, h); break;
+		case "ship": if (PaintFg) Ship(canvas, player, w, h); break;
+		case "branches": if (PaintFg) Branches(canvas, player, w, h, time); break;
+		case "swiss": SwissStyle.Draw(canvas, player, w, h); break;
+		case "flow": FlowStyle.Draw(canvas, player, w, h, time); break;
+		case "tuner": TunerStyle.Draw(canvas, player, w, h); break;
+		case "museum": MuseumStyle.Draw(canvas, player, w, h); break;
+		case "visual": if (PaintFg) Pictures(canvas, player, w, h); break;
 		}
 	}
 
-	private static List<WordSpan> Spans(Player p, int idx)
+	private static List<WordSpan> Spans(Player p, int idx) => p.SpansFor(idx);
+
+	/// <summary>Index of the word being sung, or the last one sung. -1 before the first.</summary>
+	public static int Active(Block b, double pos)
 	{
-		return p.SpansFor(idx);
+		int hit = -1;
+		for (int i = 0; i < b.Words.Length; i++)
+			if (pos >= b.Words[i].Start) hit = i;
+		return hit;
 	}
 
+	// ------------------------------------------------------------------ light waves
 	public static void Aurora(SKCanvas canvas, Player player, float w, float h, double time, bool withLines)
 	{
 		if (PaintBg)
 		{
-		using (SKPaint sKPaint = new SKPaint())
-		{
-			sKPaint.Shader = SKShader.CreateLinearGradient(new SKPoint(0f, 0f), new SKPoint(w, h), new SKColor[3]
+			canvas.DrawColor(new SKColor(6, 7, 16));
+			SKColor a = Glass.Tone(player.Accent, 85, 55), b = Glass.Tone(player.Accent2, 85, 55);
+			Soft.Field("aurora", canvas, w, h, 26f, c =>
 			{
-				new SKColor(8, 10, 26),
-				new SKColor(10, 6, 20),
-				new SKColor(4, 4, 10)
-			}, SKShaderTileMode.Clamp);
-			canvas.DrawRect(new SKRect(0f, 0f, w, h), sKPaint);
+				using var p = new SKPaint { IsAntialias = true, BlendMode = SKBlendMode.Plus };
+				using var path = new SKPath();
+				for (int i = 0; i < 5; i++)
+				{
+					float mid = h * (0.24f + i * 0.125f), amp = 80f + i * 14f, thick = 74f + 26f * (float)Math.Sin(time * 0.21 + i * 1.7);
+					double v = time * (0.16 + i * 0.045);
+					path.Rewind();
+					for (int k = 0; k <= 48; k++)
+					{
+						float x = w * k / 48f;
+						float y = mid + Wave(x, v, i) * amp;
+						if (k == 0) path.MoveTo(x, y - thick); else path.LineTo(x, y - thick);
+					}
+					for (int k = 48; k >= 0; k--)
+					{
+						float x = w * k / 48f;
+						path.LineTo(x, mid + Wave(x, v + 0.35, i) * amp + thick * (0.6f + 0.4f * (float)Math.Sin(x * 0.003 + v)));
+					}
+					path.Close();
+					p.Color = Glass.Mix(a, b, i / 4f).WithAlpha((byte)(70 - i * 5));
+					c.DrawPath(path, p);
+				}
+			});
+			Glass.Vignette(canvas, w, h, 0.12f, 0.6f);
 		}
-		SKColor[] array = new SKColor[3] { player.Accent, player.Accent2, player.Accent };
-		for (int i = 0; i < 3; i++)
-		{
-			using SKPath sKPath = new SKPath();
-			float num = h * (0.22f + (float)i * 0.16f);
-			sKPath.MoveTo(-50f, num);
-			for (float num2 = -50f; num2 <= w + 50f; num2 += 60f)
-			{
-				float y = num + (float)Math.Sin((double)num2 * 0.004 + time * (0.24 + (double)i * 0.07) + (double)i * 2.1) * 52f;
-				sKPath.LineTo(num2, y);
-			}
-			for (float num3 = w + 50f; num3 >= -50f; num3 -= 60f)
-			{
-				float y2 = num + 130f + (float)Math.Sin((double)num3 * 0.004 + time * (0.24 + (double)i * 0.07) + (double)i * 2.1) * 52f;
-				sKPath.LineTo(num3, y2);
-			}
-			sKPath.Close();
-			using SKPaint paint = new SKPaint
-			{
-				Color = array[i].WithAlpha(46),
-				MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Soft.Cap(12f)),
+		if (!PaintFg || !withLines) return;
+		Type.Roll(canvas, player, w / 2f, (h - Stage.Foot) * 0.5f + 20f, new Type.RollStyle { Face = Gfx.Bold, Size = 104f, MaxW = w * 0.8f, Rows = 3, Context = 0.42f, Gap = 58f, MaxH = 380f });
 
-				IsAntialias = true
-			};
-			canvas.DrawPath(sKPath, paint);
-		}
-		}
-		if (!PaintFg || !withLines)
-		{
-			return;
-		}
-		{
-			List<LyricLine> lines = player.Lines;
-			int num4 = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-			double position = player.Position;
-			if (num4 > 0)
-			{
-				Gfx.CentreLine(canvas, lines[num4 - 1].Text, w / 2f, h * 0.5f - 64f, Gfx.Regular, 28f, new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 80));
-			}
-			Gfx.KaraokeLine(canvas, Spans(player, num4), position, w / 2f, h * 0.5f, Gfx.Bold, 56f, SKColors.White, new SKColor(150, 148, 160), icons: false, w * 0.94f);
-			if (num4 + 1 < lines.Count)
-			{
-				Gfx.CentreLine(canvas, lines[num4 + 1].Text, w / 2f, h * 0.5f + 64f, Gfx.Regular, 28f, new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 64));
-			}
-		}
+		static float Wave(float x, double v, int i) => (float)(Math.Sin(x * 0.0026 + v + i * 1.3) * 0.65 + Math.Sin(x * 0.0051 - v * 1.4 + i) * 0.35);
 	}
 
-	private static void LivingCanvas(SKCanvas canvas, Player player, float w, float h)
+	// ------------------------------------------------------------------ full cover
+	private static void LivingCanvas(SKCanvas canvas, Player player, float w, float h, double time)
 	{
 		if (PaintBg)
 		{
-		SKBitmap cover = player.Cover;
-		if (cover != null)
-		{
-			float num = Math.Max(w / (float)cover.Width, h / (float)cover.Height);
-			float num2 = (float)cover.Width * num;
-			float num3 = (float)cover.Height * num;
-			using SKPaint paint = new SKPaint
-			{
-				Color = new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 225)
-			};
-			canvas.DrawBitmap(cover, new SKRect((w - num2) / 2f, (h - num3) / 2f, (w + num2) / 2f, (h + num3) / 2f), paint);
+			canvas.DrawColor(Glass.Tone(player.Accent, 40, 8));
+			using var paint = new SKPaint { FilterQuality = SKFilterQuality.Medium };
+			float z = 1.04f + 0.025f * (float)Math.Sin(time * 0.08), fade = (float)player.CoverFade;
+			canvas.Save();
+			canvas.Translate(w / 2f, h / 2f + (float)Math.Cos(time * 0.06) * 14f);
+			canvas.Scale(z);
+			canvas.Translate(-w / 2f, -h / 2f);
+			var full = new SKRect(0, 0, w, h);
+			if (fade < 1f && player.PrevCover != null) Covers.Fill(canvas, player.PrevCover, full, paint);
+			paint.Color = Stage.White(fade);
+			if (player.Cover != null) Covers.Fill(canvas, player.Cover, full, paint);
+			canvas.Restore();
+			Scrim(canvas, w, h, 0.62f, 0.86f);
 		}
-		using (SKPaint sKPaint = new SKPaint())
-		{
-			sKPaint.Shader = SKShader.CreateLinearGradient(new SKPoint(0f, h * 0.35f), new SKPoint(0f, h), new SKColor[2]
-			{
-				new SKColor(0, 0, 0, 0),
-				new SKColor(0, 0, 0, 215)
-			}, SKShaderTileMode.Clamp);
-			canvas.DrawRect(new SKRect(0f, h * 0.35f, w, h), sKPaint);
-		}
-		}
-		if (!PaintFg)
-		{
-			return;
-		}
-		List<LyricLine> lines = player.Lines;
-		int idx = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		TrackSnapshot snapshot = player.Snapshot;
-		if ((object)snapshot != null)
-		{
-			Gfx.CentreLine(canvas, snapshot.Title + " — " + snapshot.Artist, w / 2f, h * 0.8f, Gfx.Regular, 22f, new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 170));
-		}
-		Gfx.KaraokeLine(canvas, Spans(player, idx), player.Position, w / 2f, h * 0.885f, Gfx.Bold, 47f, SKColors.White, new SKColor(168, 165, 160), icons: false, w * 0.94f);
+		if (!PaintFg) return;
+		var snap = player.Snapshot;
+		float y = h - Stage.Foot - 150f;
+		Type.Roll(canvas, player, w / 2f, y, new Type.RollStyle { Face = Gfx.Bold, Size = 88f, MaxW = w * 0.84f, Rows = 2, Before = 0, After = 0, Gap = 90f, Context = 0.86f, MaxH = 200f, Unsung = Stage.White(0.46f) });
+		if (snap != null)
+			Type.Label(canvas, snap.Title + "  ·  " + snap.Artist, w / 2f, y - 158f, Gfx.Regular, 29f, Stage.Secondary(Stage.White(0.74f)), maxW: w * 0.7f);
 	}
 
+	/// <summary>Darkens the foot of a picture so type stays readable, without greying the whole image.</summary>
+	public static void Scrim(SKCanvas canvas, float w, float h, float height, float strength)
+	{
+		using var p = new SKPaint { IsDither = true };
+		float top = h * (1f - height);
+		p.Shader = SKShader.CreateLinearGradient(new SKPoint(0, top), new SKPoint(0, h),
+			new[] { Stage.Black(0), Stage.Black(strength * 0.05f), Stage.Black(strength * 0.22f), Stage.Black(strength * 0.50f), Stage.Black(strength * 0.78f), Stage.Black(strength) }, new[] { 0f, 0.14f, 0.32f, 0.52f, 0.74f, 1f }, SKShaderTileMode.Clamp);
+		canvas.DrawRect(new SKRect(0, top, w, h), p);
+	}
+
+	// ------------------------------------------------------------------ glow
 	private static void Glow(SKCanvas canvas, Player player, float w, float h, double pulse, double time)
 	{
 		if (PaintBg)
 		{
-		canvas.DrawRect(new SKRect(0f, 0f, w, h), new SKPaint
-		{
-			Color = new SKColor(8, 8, 12)
-		});
-		double num = 0.72 + 0.28 * Math.Sin(time * 0.8);
-		byte b = (byte)(120.0 * num * (0.55 + 0.45 * pulse) + 30.0);
-		Soft.Blob(canvas, new SKRect(w * 0.16f, h * 0.14f, w * 0.84f, h * 0.86f), player.Accent.WithAlpha(b), 130f);
-		Soft.Blob(canvas, new SKRect(w * 0.3f, h * 0.3f, w * 0.98f, h * 1.02f), player.Accent2.WithAlpha((byte)((double)(int)b * 0.55)), 150f);
+			canvas.DrawColor(new SKColor(7, 7, 11));
+			float b = 0.78f + 0.12f * (float)Math.Sin(time * 0.8) + 0.10f * (float)pulse;
+			float r = Math.Max(w, h) * 0.5f;
+			Glass.Light(canvas, w * 0.42f, h * 0.47f, r * b, Glass.Tone(player.Accent, 85, 52).WithAlpha((byte)(180 * b)));
+			Glass.Light(canvas, w * 0.62f, h * 0.55f, r * 0.86f * b, Glass.Tone(player.Accent2, 85, 50).WithAlpha((byte)(130 * b)));
 		}
-		if (!PaintFg)
-		{
-			return;
-		}
-		List<LyricLine> lines = player.Lines;
-		int idx = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		Gfx.KaraokeLine(canvas, Spans(player, idx), player.Position, w / 2f, h * 0.5f, Gfx.Bold, 58f, SKColors.White, new SKColor(140, 138, 145), icons: false, w * 0.94f);
+		if (!PaintFg) return;
+		Type.Roll(canvas, player, w / 2f, (h - Stage.Foot) * 0.5f + 20f, new Type.RollStyle { Face = Gfx.Bold, Size = 128f, MaxW = w * 0.8f, Rows = 4, Before = 0, After = 0, Gap = 120f, Context = 0.9f, MaxH = 620f, Unsung = Stage.White(0.34f) });
 	}
 
-	private static void Inkfall(SKCanvas canvas, Player player, float w, float h)
+	// ------------------------------------------------------------------ star words
+	private static readonly Dictionary<string, SKPoint[]> StarCache = new();
+	private static readonly (float X, float Y, float R, float P)[] Sky = MakeSky();
+
+	private static (float, float, float, float)[] MakeSky()
 	{
-		List<LyricLine> lines = player.Lines;
-		int idx = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		List<WordSpan> list = Spans(player, idx);
-		double position = player.Position;
-		float[] array = list.Select((WordSpan s) => Gfx.Measure(s.Text, Gfx.Bold, 54f)).ToArray();
-		float num = Gfx.Measure(" ", Gfx.Bold, 54f);
-		float num2 = array.Sum() + num * (float)Math.Max(list.Count - 1, 0);
-		float num3 = (w - num2) / 2f;
-		float num4 = h * 0.52f;
-		(float Ascent, float Descent) tuple = Gfx.Metrics(Gfx.Bold, 54f);
-		float item = tuple.Ascent;
-		float item2 = tuple.Descent;
-		float num5 = num4 - (item + item2) / 2f;
-		for (int i = 0; i < list.Count; i++)
-		{
-			double num6 = (position - list[i].Start) / 0.45;
-			if (num6 > 0.0)
+		var rnd = new Random(21);
+		var s = new (float, float, float, float)[130];
+		for (int i = 0; i < s.Length; i++) s[i] = ((float)rnd.NextDouble(), (float)rnd.NextDouble(), 0.8f + 1.5f * (float)Math.Pow(rnd.NextDouble(), 3), (float)rnd.NextDouble() * 6.28f);
+		return s;
+	}
+
+	private static void Constellation(SKCanvas c, Player player, float w, float h, double time)
+	{
+		var (lines, idx) = Stage.Current(player);
+		using (var star = new SKPaint { IsAntialias = true })
+			foreach (var (x, y, r, ph) in Sky)
 			{
-				double num7 = 1.0 - Math.Pow(1.0 - Math.Min(num6, 1.0), 3.0);
-				float num8 = (float)((1.0 - num7) * -170.0);
-				byte alpha = (byte)(255.0 * Math.Min(num6 * 1.6, 1.0));
-				bool num9 = position > list[i].End;
-				Gfx.Text(color: num9 ? new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, alpha) : player.Accent.WithAlpha(alpha), canvas: canvas, text: list[i].Text, x: num3, baseline: num5 + num8, face: Gfx.Bold, size: 54f);
-				if (!num9 && num6 < 1.0)
+				star.Color = Stage.White(0.14f + 0.22f * (0.5f + 0.5f * (float)Math.Sin(time * 0.7 + ph)));
+				c.DrawCircle(x * w, y * h, r, star);
+			}
+		float into = Stage.S.Ease(0.7);
+		int prev = Stage.S.Previous;
+		if (into < 0.99f && prev >= 0 && prev < lines.Count) Figure(prev, 1f - Math.Min(1f, into * 1.5f), 1f + into * 0.05f, true);
+		Figure(idx, 1f, 1f, false);
+
+		void Figure(int li, float alpha, float zoom, bool old)
+		{
+			if (alpha <= 0.01f) return;
+			var spans = Spans(player, li);
+			if (spans.Count == 0) { Type.Break(c, w / 2f, h * 0.48f, 10f, player, li, Stage.White(alpha)); return; }
+			double pos = old ? double.MaxValue : player.Position;
+			float size = Math.Clamp(116f - spans.Count * 4.2f, 46f, 104f) * Stage.TextScale;
+			var nodes = Nodes(li, spans, size);
+			c.Save();
+			c.Translate(w / 2f, h / 2f); c.Scale(zoom); c.Translate(-w / 2f, -h / 2f);
+			using var line = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2f, StrokeCap = SKStrokeCap.Round };
+			for (int m = 1; m < nodes.Length; m++)
+			{
+				float ap = Motion.InOut((pos - spans[m].Start + 0.12) / 0.45);
+				if (ap <= 0) continue;
+				SKPoint a = nodes[m - 1], b = nodes[m];
+				// stop the thread short of the words it joins
+				float wa = Glyphs.Measure(spans[m - 1].Text, Gfx.Bold, size) / 2f + 18f, wb = Glyphs.Measure(spans[m].Text, Gfx.Bold, size) / 2f + 18f;
+				float ta = Edge(a, b, wa, size * 0.62f), tb = 1f - Edge(b, a, wb, size * 0.62f);
+				if (tb <= ta) continue;
+				float te = ta + (tb - ta) * ap;
+				line.Color = Glass.Mix(Glass.Tone(player.Accent, 70, 78), SKColors.White, 0.4f).WithAlpha((byte)(120 * alpha));
+				c.DrawLine(a.X + (b.X - a.X) * ta, a.Y + (b.Y - a.Y) * ta, a.X + (b.X - a.X) * te, a.Y + (b.Y - a.Y) * te, line);
+			}
+			for (int n = 0; n < nodes.Length; n++)
+			{
+				double since = pos - spans[n].Start;
+				float seen = Motion.OutCubic(since / 0.5);
+				float pr = (float)Gfx.Prog(spans[n], pos);
+				bool on = pr > 0 && pr < 1;
+				float lift = old ? 0 : Stage.S.Spring($"star{li}:{n}", on ? 1f : 0f, 150, 19, 0f);
+				if (seen < 1f)
 				{
-					using SKPaint paint = new SKPaint
-					{
-						Color = player.Accent.WithAlpha((byte)(120.0 * (1.0 - num6))),
-						MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 6f)
-					};
-					canvas.DrawCircle(num3 + array[i] / 2f, num5 + num8 + 44f, 5f, paint);
+					// before its word is sung a star is only a point of light
+					float tw = 0.5f + 0.3f * (float)Math.Sin(time * 2.1 + n * 1.7);
+					Spark(nodes[n], 13f, Stage.White(tw * alpha * (1f - seen)));
 				}
+				if (seen <= 0) continue;
+				float s = size * (0.84f + 0.16f * seen + 0.14f * lift);
+				float ww = Glass.Width(spans[n].Text, Gfx.Bold, s);
+				var (asc, desc) = Glyphs.Metrics(Gfx.Bold, s);
+				if (lift > 0.02f) Glass.Light(c, nodes[n].X, nodes[n].Y, ww * 0.5f + 130f, Glass.Tone(player.Accent, 85, 62).WithAlpha((byte)(Math.Clamp(lift, 0, 1) * 110 * alpha)));
+				SKColor ink = Glass.Mix(Stage.Unsung(Stage.White(0.82f)), Stage.Sung(SKColors.White), Math.Clamp(lift, 0, 1)).Fade(seen * alpha);
+				Glass.Draw(c, spans[n].Text, nodes[n].X - ww / 2f, nodes[n].Y - (asc + desc) / 2f, Gfx.Bold, s, ink);
 			}
-			num3 += array[i] + num;
+			c.Restore();
+		}
+
+		static float Edge(SKPoint from, SKPoint to, float halfW, float halfH)
+		{
+			float dx = Math.Abs(to.X - from.X), dy = Math.Abs(to.Y - from.Y);
+			return Math.Min(dx < 0.1f ? 9f : halfW / dx, dy < 0.1f ? 9f : halfH / dy);
+		}
+
+		SKPoint[] Nodes(int li, List<WordSpan> spans, float size)
+		{
+			string key = $"{player.Snapshot?.TrackId}:{li}:{(int)w}x{(int)h}:{(int)size}:{Gfx.Bold.Handle}";
+			if (StarCache.TryGetValue(key, out var hit) && hit.Length == spans.Count) return hit;
+			if (StarCache.Count > 60) StarCache.Clear();
+			var ws = new float[spans.Count];
+			var hs = new float[spans.Count];
+			for (int i = 0; i < ws.Length; i++) { ws[i] = Glyphs.Measure(spans[i].Text, Gfx.Bold, size * 1.14f); hs[i] = size * 1.25f; }
+			uint seed = 2166136261;
+			foreach (char ch in lines[li].Text) seed = (seed ^ ch) * 16777619;
+			var pts = ConstellationLayout.Place(ws, hs, w, h - Stage.Foot, seed);
+			return StarCache[key] = pts;
+		}
+
+		void Spark(SKPoint p, float r, SKColor color)
+		{
+			if (color.Alpha == 0) return;
+			using var paint = new SKPaint { IsAntialias = true, Color = color };
+			using var path = new SKPath();
+			for (int i = 0; i < 4; i++)
+			{
+				double a = i * Math.PI / 2, m = a + Math.PI / 4;
+				var tip = new SKPoint(p.X + r * (float)Math.Cos(a), p.Y + r * (float)Math.Sin(a));
+				if (i == 0) path.MoveTo(tip);
+				double next = a + Math.PI / 2;
+				path.QuadTo(p.X + r * 0.12f * (float)Math.Cos(m), p.Y + r * 0.12f * (float)Math.Sin(m), p.X + r * (float)Math.Cos(next), p.Y + r * (float)Math.Sin(next));
+			}
+			c.DrawPath(path, paint);
 		}
 	}
 
-	private static void Fisheye(SKCanvas canvas, Player player, float w, float h, bool icons)
+	// ------------------------------------------------------------------ falling letters
+	private static void Inkfall(SKCanvas c, Player player, float w, float h)
 	{
-		List<LyricLine> lines = player.Lines;
-		int idx = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		List<WordSpan> list = Spans(player, idx);
-		double position = player.Position;
-		float[] array = list.Select((WordSpan s) => Gfx.Measure(s.Text, Gfx.Bold, 46f)).ToArray();
-		float num = Gfx.Measure(" ", Gfx.Bold, 46f);
-		float num2 = array.Sum() + num * (float)Math.Max(list.Count - 1, 0);
-		float[] array2 = new float[list.Count];
-		float[] array3 = new float[list.Count];
-		float num3 = 0f;
-		float num4 = (w - num2) / 2f;
-		for (int i = 0; i < list.Count; i++)
+		var (lines, idx) = Stage.Current(player);
+		float cy = (h - Stage.Foot) * 0.5f + 20f;
+		int prev = Stage.S.Previous;
+		double age = Stage.S.Age;
+		if (prev >= 0 && prev < lines.Count && age < 0.7 && !Motion.Reduced)
 		{
-			float num5 = Math.Abs(num4 + array[i] / 2f - w / 2f) / Math.Max(w / 2f, 1f);
-			array2[i] = (float)(1.0 + 0.95 * (double)(1f - num5 * num5));
-			array3[i] = Gfx.Measure(list[i].Text, Gfx.Bold, 46f * array2[i]);
-			num3 += array3[i] + 13.8f;
-			num4 += array[i] + num;
-		}
-		num3 -= 13.8f;
-		float num6 = ((num3 > w * 0.95f) ? (w * 0.95f / num3) : 1f);
-		float num7 = (w - num3 * num6) / 2f;
-		float num8 = h * 0.5f;
-		for (int j = 0; j < list.Count; j++)
-		{
-			float num9 = 46f * array2[j] * num6;
-			float num10 = array3[j] * num6;
-			float num11 = num7 + num10 / 2f;
-			float num12 = Math.Abs(num11 - w / 2f) / Math.Max(w / 2f, 1f);
-			float num13 = num8 + num12 * num12 * 52f;
-			(float Ascent, float Descent) tuple = Gfx.Metrics(Gfx.Bold, num9);
-			float item = tuple.Ascent;
-			float item2 = tuple.Descent;
-			float num14 = num13 - (item + item2) / 2f;
-			double num15 = Gfx.Prog(list[j], position);
-			Gfx.Text(canvas, list[j].Text, num7, num14, Gfx.Bold, num9, new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, (byte)((num15 >= 1.0) ? 240u : 96u)));
-			if (num15 > 0.0 && num15 < 1.0)
+			// the old line lets go and drops out of frame
+			var o = Line(prev);
+			for (int i = 0; i < o.Words.Length; i++)
 			{
-				canvas.Save();
-				canvas.ClipRect(new SKRect(num7, 0f, num7 + num10 * (float)num15, h));
-				Gfx.Text(canvas, list[j].Text, num7, num14, Gfx.Bold, num9, SKColors.White);
-				canvas.Restore();
-			}
-			if (icons && num15 > 0.0)
-			{
-				string text = IconMap.For(list[j].Text);
-				if (text != null)
-				{
-					float size = num9 * 0.5f;
-					float num16 = Gfx.Measure(text, Gfx.Emoji, size);
-					var (num17, num18) = Gfx.Metrics(Gfx.Emoji, size);
-					Gfx.Text(canvas, text, num11 - num16 / 2f, num14 - num9 * 0.95f - (num17 + num18) / 2f, Gfx.Emoji, size, new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 235));
-				}
-			}
-			num7 += num10 + 13.8f * num6;
-		}
-	}
-
-	private static void Editorial(SKCanvas canvas, Player player, float w, float h)
-	{
-		SKColor color = new SKColor(20, 16, 12);
-		SKColor color2 = new SKColor(168, 156, 138);
-		float num = w * 0.08f;
-		if (PaintBg)
-		{
-		canvas.DrawRect(new SKRect(0f, 0f, w, h), new SKPaint
-		{
-			Color = new SKColor(244, 239, 230)
-		});
-		using (SKPaint paint = new SKPaint
-		{
-			Color = color,
-			StrokeWidth = 2f
-		})
-		{
-			canvas.DrawLine(num, h * 0.13f, w - num, h * 0.13f, paint);
-		}
-		TrackSnapshot snapshot = player.Snapshot;
-		if ((object)snapshot != null)
-		{
-			Gfx.Text(canvas, "NOW PLAYING", num, h * 0.105f, Gfx.Bold, 17f, new SKColor(140, 60, 40));
-			string text = (snapshot.Title + " — " + snapshot.Artist).ToUpperInvariant();
-			float num2 = Gfx.Measure(text, Gfx.Regular, 17f);
-			Gfx.Text(canvas, text, w - num - num2, h * 0.105f, Gfx.Regular, 17f, color2);
-		}
-		}
-		if (!PaintFg)
-		{
-			return;
-		}
-		List<LyricLine> lines = player.Lines;
-		int num3 = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		double position = player.Position;
-		if (num3 > 0)
-		{
-			Gfx.Text(canvas, lines[num3 - 1].Text, num, h * 0.4f, Gfx.Serif, 30f, color2);
-		}
-		List<WordSpan> list = Spans(player, num3);
-		float num4 = num;
-		(float Ascent, float Descent) tuple = Gfx.Metrics(Gfx.Serif, 63f);
-		float item = tuple.Ascent;
-		float item2 = tuple.Descent;
-		float num5 = h * 0.56f - (item + item2) / 2f;
-		float num6 = Gfx.Measure(" ", Gfx.Serif, 63f);
-		for (int i = 0; i < list.Count; i++)
-		{
-			float num7 = Gfx.Measure(list[i].Text, Gfx.Serif, 63f);
-			double num8 = Gfx.Prog(list[i], position);
-			Gfx.Text(canvas, list[i].Text, num4, num5, Gfx.Serif, 63f, new SKColor(196, 186, 168));
-			if (num8 > 0.0)
-			{
-				canvas.Save();
-				canvas.ClipRect(new SKRect(num4, 0f, num4 + num7 * (float)num8, h));
-				Gfx.Text(canvas, list[i].Text, num4, num5, Gfx.Serif, 63f, color);
-				canvas.Restore();
-			}
-			if (num8 > 0.0 && num8 < 1.0)
-			{
-				using SKPaint paint2 = new SKPaint
-				{
-					Color = player.Accent
-				};
-				canvas.DrawRect(new SKRect(num4, num5 + 14f, num4 + num7, num5 + 19f), paint2);
-			}
-			num4 += num7 + num6;
-		}
-		if (num3 + 1 < lines.Count)
-		{
-			Gfx.Text(canvas, lines[num3 + 1].Text, num, h * 0.7f, Gfx.Serif, 30f, color2);
-		}
-	}
-
-	private static void Codestyle(SKCanvas canvas, Player player, float w, float h, bool icons, double time)
-	{
-		SKCanvas canvas2 = canvas;
-		Player player2 = player;
-		float margin = w * 0.07f;
-		if (PaintBg)
-		{
-		canvas2.DrawRect(new SKRect(0f, 0f, w, h), new SKPaint
-		{
-			Color = new SKColor(13, 17, 23)
-		});
-		SKColor[] array = new SKColor[3]
-		{
-			new SKColor(byte.MaxValue, 95, 86),
-			new SKColor(byte.MaxValue, 189, 46),
-			new SKColor(39, 201, 63)
-		};
-		for (int i = 0; i < 3; i++)
-		{
-			using SKPaint paint = new SKPaint
-			{
-				Color = array[i],
-				IsAntialias = true
-			};
-			canvas2.DrawCircle(margin + 12f + (float)(i * 30), h * 0.075f, 8f, paint);
-		}
-		Gfx.Text(canvas2, "now_playing.txt", margin + 120f, h * 0.082f, Gfx.Mono, 19f, new SKColor(139, 148, 158));
-		}
-		if (!PaintFg)
-		{
-			return;
-		}
-		List<LyricLine> lines = player2.Lines;
-		int num = Math.Clamp(player2.CurrentLineIndex, 0, lines.Count - 1);
-		double pos = player2.Position;
-		SKColor grey = new SKColor(110, 118, 129);
-		SKColor dim = new SKColor(139, 148, 158);
-		SKColor green = new SKColor(126, 231, 135);
-		SKColor baseCol = new SKColor(201, 209, 217);
-		(float, float) tuple = Gfx.Metrics(Gfx.Mono, 34f);
-		float asc = tuple.Item1;
-		float desc = tuple.Item2;
-		float num2 = 64.6f;
-		float num3 = h * 0.5f - num2 * 1.5f;
-		if (num > 0)
-		{
-			Row(num - 1, num3 + num2 * 0.5f, current: false);
-		}
-		Row(num, num3 + num2 * 1.5f, current: true);
-		if (num + 1 < lines.Count)
-		{
-			Row(num + 1, num3 + num2 * 2.5f, current: false);
-		}
-		void Row(int li, float cy, bool current)
-		{
-			float num4 = cy - (asc + desc) / 2f;
-			Gfx.Text(canvas2, (li + 1).ToString(), margin, num4, Gfx.Mono, 34f, grey);
-			float num5 = margin + 90f;
-			if (!current)
-			{
-				Gfx.Text(canvas2, "// " + lines[li].Text, num5, num4, Gfx.Mono, 34f, dim);
-			}
-			else
-			{
-				Gfx.Text(canvas2, "> ", num5, num4, Gfx.Mono, 34f, green);
-				num5 += Gfx.Measure("> ", Gfx.Mono, 34f);
-				List<WordSpan> list = Spans(player2, li);
-				float num6 = Gfx.Measure(" ", Gfx.Mono, 34f);
-				for (int j = 0; j < list.Count; j++)
-				{
-					float num7 = Gfx.Measure(list[j].Text, Gfx.Mono, 34f);
-					double num8 = Gfx.Prog(list[j], pos);
-					SKColor color = ((num8 >= 1.0) ? green : baseCol);
-					if (num8 > 0.0 && num8 < 1.0)
-					{
-						using SKPaint paint2 = new SKPaint
-						{
-							Color = new SKColor(33, 38, 45)
-						};
-						canvas2.DrawRect(new SKRect(num5 - 3f, num4 + asc - 6f, num5 + num7 + 3f, num4 + desc + 6f), paint2);
-						color = SKColors.White;
-					}
-					Gfx.Text(canvas2, list[j].Text, num5, num4, Gfx.Mono, 34f, color);
-					num5 += num7;
-					if (icons)
-					{
-						string text = IconMap.For(list[j].Text);
-						if (text != null && num8 > 0.0)
-						{
-							Gfx.Text(canvas2, text, num5 + 4f, num4, Gfx.Emoji, 31.28f, SKColors.White);
-							num5 += Gfx.Measure(text, Gfx.Emoji, 31.28f) + 6f;
-						}
-					}
-					num5 += num6;
-					if (num8 > 0.0 && num8 < 1.0 && (long)(time * 2.0) % 2 == 0L)
-					{
-						using SKPaint paint3 = new SKPaint
-						{
-							Color = new SKColor(88, 166, byte.MaxValue)
-						};
-						canvas2.DrawRect(new SKRect(num5 - num6 + 2f, num4 + asc - 4f, num5 - num6 + 12f, num4 + desc + 4f), paint3);
-					}
-				}
+				ref readonly var word = ref o.Words[i];
+				double q = Math.Clamp((age - i * 0.018) / 0.5, 0, 1);
+				Glyphs.Draw(c, word.Text, w / 2f - o.Width / 2f + word.X, cy - o.Height / 2f + word.Base + (float)(q * q * 260), o.Face, o.Size, Stage.White((float)(1 - q) * 0.9f), o.Tracking);
 			}
 		}
-	}
-
-	private static void Imessage(SKCanvas canvas, Player player, float w, float h)
-	{
-		SKCanvas canvas2 = canvas;
-		if (PaintBg)
-		{
-			using (SKPaint paint = new SKPaint { Color = new SKColor(8, 8, 10) })
-				canvas2.DrawRect(new SKRect(0f, 0f, w, h), paint);
-			Materials.Atmosphere(canvas2, w, h, 110);
-			Glass.Light(canvas2, w * 0.5f, h * 0.2f, Math.Max(w, h) * 0.55f, player.Accent.WithAlpha(28));
-		}
-		if (!PaintFg)
-		{
-			return;
-		}
-		// Real thread semantics: a line arrives once, in order, and
-		// keeps its side forever (even = charcoal left, odd = blue
-		// right). Future lines are never shown; the next sender
-		// "types" during a short gap before their line lands.
-		List<LyricLine> lines = player.Lines;
+		var b = Line(idx);
+		if (b.Words.Length == 0) { Type.Break(c, w / 2f, cy, 11f, player, idx, SKColors.White); return; }
 		double pos = player.Position;
-		int idx = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		SKColor blue = new SKColor(10, 132, 255);
-		SKColor charcoal = new SKColor(44, 44, 46);
-		float size = Math.Clamp(h * 0.026f, 20f, 28f);
-		float colW = Math.Min(w * 0.66f, 980f);
-		float colX = (w - colW) / 2f;
-		float rightEdge = colX + colW - 6f;
-		float leftEdge = colX + 6f;
-		float maxBubbleW = Math.Min(colW * 0.68f, 600f);
-		// iMessage-style horizontal padding: the bubble hugs the widest
-		// line's ink, with exactly this much air on each side.
-		const float padX = 14f;
-		string trackKey = player.Snapshot?.TrackId ?? "";
-		if (trackKey != _msgCacheTrack)
+		SKColor wet = Glass.Tone(player.Accent, 85, 72);
+		foreach (var word in b.Words)
 		{
-			_msgCacheTrack = trackKey;
-			_msgScroll = -1f;
-		}
-		bool Right(int li) => li % 2 == 1;
-		float GapBefore(int li) => (li > 0 && Right(li) != Right(li - 1)) ? 15f : 6f;
-		float[] tops = new float[idx + 1];
-		float contentH = 0f;
-		for (int li = 0; li <= idx; li++)
-		{
-			if (li > 0)
+			double since = pos - word.Start;
+			if (since <= 0) continue;
+			float x = w / 2f - b.Width / 2f + word.X, y = cy - b.Height / 2f + word.Base;
+			SKColor ink = Glass.Mix(wet, Stage.Sung(SKColors.White), Motion.InOut((since - 0.25) / 0.6));
+			bool whole = Glyphs.Runs(word.Text, b.Face).Exists(r => r.Shape) || since > 1.4 || Motion.Reduced;
+			if (whole) { Drop(word.Text, x, y, since); continue; }
+			float at = 0;
+			int n = 0;
+			foreach (var rune in word.Text.EnumerateRunes())
 			{
-				contentH += GapBefore(li);
+				string ch = rune.ToString();
+				Drop(ch, x + at, y, since - n * 0.035);
+				at += Glyphs.Measure(ch, b.Face, b.Size) + b.Tracking * b.Size;
+				n++;
 			}
-			tops[li] = contentH;
-			contentH += Layout(lines[li].Text).bh;
+			void Drop(string s, float gx, float gy, double t)
+			{
+				if (t <= 0) return;
+				float fall = Motion.Reduced ? 1f : Glass.SpringT((float)(t / 0.75));
+				Glyphs.Draw(c, s, gx, gy - (1f - fall) * b.Size * 0.9f, b.Face, b.Size, ink.Fade(Motion.OutCubic(t / 0.22)), b.Tracking);
+			}
 		}
-		int typingFor = -1;
-		if (idx + 1 < lines.Count)
+		Block Line(int i) => Type.Set(Spans(player, i), Gfx.Bold, 124f, w * 0.82f, 4);
+	}
+
+	// ------------------------------------------------------------------ fisheye
+	private static void Fisheye(SKCanvas c, Player player, float w, float h)
+	{
+		var (lines, idx) = Stage.Current(player);
+		float cy = (h - Stage.Foot) * 0.5f + 16f;
+		float into = Stage.S.Ease(0.55);
+		int prev = Stage.S.Previous;
+		if (into < 0.98f && prev >= 0 && prev < lines.Count) Lens(prev, double.MaxValue, (1f - into), -70f * into, "fp");
+		Lens(idx, player.Position, into, 70f * (1f - into), "f" + idx);
+
+		void Lens(int li, double pos, float alpha, float dy, string key)
+		{
+			var spans = Spans(player, li);
+			if (spans.Count == 0) { Type.Break(c, w / 2f, cy + dy, 11f, player, li, Stage.White(alpha)); return; }
+			int cur = 0;
+			for (int i = 0; i < spans.Count; i++) if (pos >= spans[i].Start) cur = i;
+			float focus = key == "fp" ? spans.Count - 1 : Stage.S.Spring(key, cur, 120, 20, 0);
+			float big = 178f * Stage.TextScale, small = 58f * Stage.TextScale;
+			int n = spans.Count;
+			bool rtl = Glyphs.IsRtl(lines[li].Text);
+			Span<float> size = stackalloc float[n], ww = stackalloc float[n], x = stackalloc float[n];
+			for (int i = 0; i < n; i++)
+			{
+				float d = i - focus;
+				size[i] = small + (big - small) * (float)Math.Exp(-d * d * 0.95f);
+				ww[i] = Glass.Width(spans[i].Text, Gfx.Bold, size[i]);
+				if (ww[i] > w * 0.8f) { size[i] *= w * 0.8f / ww[i]; ww[i] = w * 0.8f; }
+			}
+			float at = 0;
+			for (int i = 0; i < n; i++)
+			{
+				if (i > 0) at += ww[i - 1] / 2f + ww[i] / 2f + (size[i - 1] + size[i]) * 0.14f;
+				x[i] = at;
+			}
+			int f0 = Math.Clamp((int)focus, 0, n - 1), f1 = Math.Min(f0 + 1, n - 1);
+			float centre = x[f0] + (x[f1] - x[f0]) * Math.Clamp(focus - f0, 0, 1);
+			for (int i = 0; i < n; i++)
+			{
+				float off = (x[i] - centre) * (rtl ? -1 : 1), u = off / (w * 0.5f);
+				float edge = 1f - Math.Clamp((Math.Abs(u) + ww[i] / w - 0.72f) / 0.26f, 0f, 1f);
+				if (edge <= 0) continue;
+				double p = Gfx.Prog(spans[i], pos);
+				var (asc, desc) = Glyphs.Metrics(Gfx.Bold, size[i]);
+				float gx = w / 2f + off - ww[i] / 2f, gy = cy + dy + u * u * 90f - (asc + desc) / 2f;
+				var one = new Block { Face = Gfx.Bold, Size = size[i], Tracking = Glass.TrackingFor(size[i]) };
+				var word = new Word(spans[i].Text, 0, 1, 0, 0, ww[i], 0, i, rtl);
+				Type.Word(c, one, word, gx, gy, p, Stage.Sung(SKColors.White).Fade(edge * alpha * (i < cur ? 0.72f : 1f)), Stage.Unsung(Stage.White(0.38f)).Fade(edge * alpha));
+			}
+		}
+	}
+
+	// ------------------------------------------------------------------ newspaper
+	private static void Editorial(SKCanvas c, Player player, float w, float h)
+	{
+		var ink = new SKColor(24, 20, 16);
+		var soft = new SKColor(112, 101, 87);
+		const float m = 120f;
+		float colW = 470f, colX = w - m - colW, headW = colX - m - 70f, rule = 186f;
+		var snap = player.Snapshot;
+		if (PaintBg)
+		{
+			c.DrawColor(new SKColor(244, 239, 229));
+			using var p = new SKPaint { Color = ink, IsAntialias = true };
+			Type.Label(c, "Now Playing", w / 2f, 104f, Looks.Serif, 84f, ink, tracking: -0.02f);
+			Type.Label(c, DateTime.Now.ToString("dddd, d MMMM yyyy"), m, 146f, Glass.Text, 23f, soft, 0f);
+			if (snap != null) Type.Label(c, snap.SourceApp ?? "", w - m, 146f, Glass.Text, 23f, soft, 1f, 420f);
+			c.DrawRect(new SKRect(m, rule - 7f, w - m, rule - 2f), p);
+			c.DrawRect(new SKRect(m, rule + 2f, w - m, rule + 3.5f), p);
+			p.Color = new SKColor(24, 20, 16, 60);
+			c.DrawRect(new SKRect(colX - 36f, rule + 40f, colX - 34.5f, h - Stage.Foot - 30f), p);
+			var pic = SKRect.Create(colX, rule + 42f, colW, colW);
+			if (player.Cover != null)
+			{
+				using var photo = new SKPaint { FilterQuality = SKFilterQuality.Medium, ColorFilter = Newsprint };
+				c.Save(); c.ClipRect(pic);
+				Covers.Fill(c, player.Cover, pic, photo);
+				c.Restore();
+			}
+			else { p.Color = new SKColor(210, 200, 184); c.DrawRect(pic, p); Glass.Note(c, pic.MidX, pic.MidY, 150f, new SKColor(244, 239, 229)); }
+			if (snap != null)
+			{
+				var title = Type.Set(Type.Plain(snap.Title), Looks.Serif, 38f, colW, 2, 0f, 1.18f, scale: false);
+				Type.Flat(c, title, colX, pic.Bottom + 24f, ink);
+				Type.Label(c, snap.Artist, colX, pic.Bottom + 24f + title.Height + 26f, Glass.Text, 25f, soft, 0f, colW);
+			}
+		}
+		if (!PaintFg) return;
+		SKColor stamp = Glass.Tone(player.Accent, 70, 38);
+		Type.Roll(c, player, m, rule + (h - Stage.Foot - rule) * 0.5f, new Type.RollStyle
+		{
+			Face = Looks.Serif, Size = 128f, MaxW = headW, Align = 0f, Rows = 4, Context = 0.34f, Gap = 54f, MaxH = 470f, Leading = 1.06f, Lift = 0f,
+			Sung = ink, Unsung = new SKColor(24, 20, 16, 72), Past = new SKColor(24, 20, 16, 130), Next = new SKColor(24, 20, 16, 150),
+			Row = (li, cy, focus, vis, b, z) =>
+			{
+				if (focus < 0.02f) return;
+				using var p = new SKPaint { Color = stamp.Fade(focus * vis) };
+				c.DrawRect(SKRect.Create(m, cy - b.Height * z / 2f - 24f, 84f * focus, 7f), p);
+			}
+		});
+	}
+
+	private static readonly SKColorFilter Newsprint = SKColorFilter.CreateColorMatrix(new float[]
+	{
+		0.36f, 0.50f, 0.10f, 0, 0.05f,
+		0.35f, 0.48f, 0.10f, 0, 0.04f,
+		0.32f, 0.44f, 0.09f, 0, 0.02f,
+		0, 0, 0, 1, 0
+	});
+
+	// ------------------------------------------------------------------ code
+	private static void Codestyle(SKCanvas c, Player player, float w, float h, double time)
+	{
+		var win = new SKRect(110f, 84f, w - 110f, h - Stage.Foot - 20f);
+		const float bar = 74f;
+		SKColor bg = new(15, 18, 25), dim = new(126, 136, 152), fresh = new(168, 226, 160), text = new(226, 230, 238), num = new(78, 86, 102);
+		if (PaintBg)
+		{
+			Glass.Wallpaper(c, player, w, h, time, 0.3f);
+			Soft.Shadow(c, win, 30f, 190, 12, 30);
+			using var p = new SKPaint { IsAntialias = true, Color = bg.WithAlpha(246) };
+			Glass.DrawSquircle(c, win, 30f, p);
+			p.Color = Stage.White(0.05f);
+			c.DrawRect(SKRect.Create(win.Left, win.Top + bar, win.Width, 1.5f), p);
+			SKColor[] lights = { new(255, 95, 87), new(254, 188, 46), new(40, 200, 64) };
+			for (int i = 0; i < 3; i++) { p.Color = lights[i]; c.DrawCircle(win.Left + 44f + i * 34f, win.Top + bar / 2f, 9.5f, p); }
+			Type.Label(c, "now_playing.txt", win.MidX, win.Top + bar / 2f, Looks.Mono, 24f, dim);
+			p.Style = SKPaintStyle.Stroke; p.StrokeWidth = 1.5f; p.Color = Stage.White(0.10f);
+			Glass.DrawSquircle(c, SKRect.Inflate(win, -0.75f, -0.75f), 30f, p);
+		}
+		if (!PaintFg) return;
+		float gutter = win.Left + 118f, x = gutter + 52f, top = win.Top + bar + 8f;
+		c.Save();
+		c.ClipRect(new SKRect(win.Left, top, win.Right, win.Bottom - 8f));
+		double pos = player.Position;
+		Type.Roll(c, player, x, top + (win.Bottom - top) * 0.46f, new Type.RollStyle
+		{
+			Face = Looks.Mono, Size = 58f, MaxW = win.Right - x - 60f, Align = 0f, Rows = 2, Context = 0.72f, Before = 4, After = 5, Gap = 34f, Lift = 0f, Leading = 1.3f,
+			Sung = fresh, Unsung = text, Past = new SKColor(126, 136, 152, 200), Next = new SKColor(126, 136, 152, 130),
+			Row = (li, cy, focus, vis, b, z) =>
+			{
+				float hh = Math.Max(b.Height, 74f) * z + 22f;
+				using var p = new SKPaint { Color = Stage.White(0.055f * focus * vis) };
+				if (focus > 0.01f) c.DrawRect(new SKRect(win.Left + 1.5f, cy - hh / 2f, win.Right - 1.5f, cy + hh / 2f), p);
+				float edge = Math.Clamp(Math.Min(cy - top, win.Bottom - cy) / 40f, 0f, 1f);
+				Type.Label(c, (li + 1).ToString(), gutter, cy - (b.Rows > 1 ? b.RowH * z * (b.Rows - 1) / 2f : 0), Looks.Mono, 30f, Glass.Mix(num, dim, focus).Fade(vis * edge), 1f);
+				int cur = li == player.CurrentLineIndex ? Active(b, pos) : -1;
+				if (cur < 0 || focus < 0.5f) return;
+				ref readonly var word = ref b.Words[cur];
+				float wx = Stage.S.Spring("cx" + li, x + (b.Rtl ? win.Right - x - 60f - b.Width : 0) + word.X + (word.Rtl ? word.W * (1f - (float)word.Prog(pos)) - 8f : word.W * (float)word.Prog(pos)), 900, 60);
+				float wy = cy - b.Height / 2f + word.Row * b.RowH;
+				p.Color = new SKColor(110, 168, 255).Fade(focus * (word.Prog(pos) < 1 || (long)(time * 1.8) % 2 == 0 ? 0.95f : 0.15f));
+				c.DrawRoundRect(SKRect.Create(wx + 3f, wy + b.RowH * 0.12f, 4f, b.RowH * 0.76f), 2f, 2f, p);
+			}
+		});
+		c.Restore();
+	}
+
+	// ------------------------------------------------------------------ messages
+	private static void Messages(SKCanvas c, Player player, float w, float h, double time)
+	{
+		const float header = 168f;
+		var snap = player.Snapshot;
+		if (PaintBg)
+		{
+			c.DrawColor(new SKColor(11, 11, 14));
+			Glass.Light(c, w * 0.5f, -h * 0.1f, Math.Max(w, h) * 0.6f, Glass.Tone(player.Accent, 60, 45).WithAlpha(56));
+		}
+		if (!PaintFg) return;
+
+		// A line arrives once, keeps its side for good, and the next sender "types" in the gap before it.
+		var lines = player.Lines!;
+		int idx = player.CurrentLineIndex;
+		double pos = player.Position;
+		const float size = 42f, padX = 30f, padY = 17f;
+		float colW = Math.Min(w - 240f, 1320f), left = (w - colW) / 2f, right = left + colW, maxText = colW * 0.66f - padX * 2;
+		SKColor grey = new(41, 41, 46);
+
+		int typing = -1;
+		if (idx + 1 < lines.Count && lines[idx + 1].Text.Trim().Length > 0)
 		{
 			double gap = lines[idx + 1].Start - pos;
-			if (gap > 0.05 && gap <= 1.8)
+			if (gap > 0 && gap <= 1.7) typing = idx + 1;
+		}
+		float bottom = h - Stage.Foot - 24f;
+		float typeRoom = Stage.S.Spring("type", typing >= 0 ? 1 : 0, 210, 27, 0);
+		if (typing >= 0) _typer = typing;
+		float typeH = 82f, stackY = bottom - Math.Max(0, typeRoom) * (typeH + 18f);
+		// the thread glides up by exactly the height of what was added
+		float shift = 0;
+		if (idx >= 0)
+		{
+			float added = lines[idx].Text.Trim().Length == 0 ? 0 : Height(idx) + Gap(idx);
+			shift = (1f - Stage.S.Ease(0.55)) * added * (Stage.S.Previous == idx - 1 ? 1 : 0);
+			// the typing bubble's slot is handed over to the message that replaces it
+			if (Stage.S.Previous == idx - 1) shift -= Math.Max(0, typeRoom) * 0f;
+		}
+
+		c.Save();
+		c.ClipRect(new SKRect(0, 0, w, bottom + 30f));
+		float y = stackY + shift;
+		for (int li = idx; li >= 0; li--)
+		{
+			if (lines[li].Text.Trim().Length == 0) continue;
+			float bh = Height(li);
+			y -= bh;
+			if (y + bh < header - 40f) break;
+			float fade = Math.Clamp((y - header + 70f) / 90f, 0f, 1f);
+			Bubble(li, y, fade);
+			y -= Gap(li);
+		}
+		if (typeRoom > 0.02f && _typer < lines.Count)
+		{
+			float a = Math.Clamp(typeRoom, 0, 1);
+			bool mine = Right(_typer);
+			float tw = 128f, tx = mine ? right - tw : left;
+			var r = SKRect.Create(tx, bottom - typeH, tw, typeH);
+			c.Save();
+			c.Translate(mine ? r.Right : r.Left, r.Bottom);
+			c.Scale(0.5f + 0.5f * a);
+			c.Translate(-(mine ? r.Right : r.Left), -r.Bottom);
+			Shape(r, mine, true, a);
+			Attract.Dots(c, r.MidX, r.MidY + 3f, 7f, time, Stage.White(0.85f * a));
+			c.Restore();
+		}
+		c.Restore();
+
+		if (snap != null)
+		{
+			using (var veil = new SKPaint { IsDither = true })
 			{
-				typingFor = idx + 1;
+				veil.Shader = SKShader.CreateLinearGradient(new SKPoint(0, header - 26f), new SKPoint(0, header + 44f), new[] { new SKColor(15, 14, 19, 255), new SKColor(15, 14, 19, 0) }, SKShaderTileMode.Clamp);
+				c.DrawRect(new SKRect(0, 0, w, header + 44f), veil);
 			}
+			Glass.Artwork(c, player.Cover, SKRect.Create(w / 2f - 38f, 26f, 76f, 76f), 38f, Glass.Tone(player.Accent, 60, 45));
+			Type.Label(c, snap.Title + "  ·  " + snap.Artist, w / 2f, 130f, Glass.Semibold, 26f, Stage.White(0.94f), maxW: w * 0.6f);
 		}
-		float typingH = size * 1.25f + 16f;
-		float fullH = contentH + ((typingFor >= 0) ? (GapBefore(typingFor) + typingH) : 0f);
-		float viewTop = h * 0.055f;
-		float viewH = h * 0.885f;
-		float target = Math.Max(0f, fullH - viewH);
-		double nowT = _msgClock.Elapsed.TotalSeconds;
-		double dt = Math.Clamp(nowT - _msgLastT, 0.0, 0.05);
-		_msgLastT = nowT;
-		if (_msgScroll < 0f)
+
+		static bool Right(int li) => li % 2 == 1;
+		float Gap(int li)
 		{
-			_msgScroll = target;
+			int p = li - 1;
+			while (p >= 0 && lines[p].Text.Trim().Length == 0) p--;
+			return p >= 0 && Right(p) == Right(li) ? 7f : 20f;
 		}
-		else
+		Block Lay(int li) => Type.Set(Spans(player, li), Glass.Text, size, maxText, 5, 0f, 1.24f);
+		float Height(int li) => Lay(li).Height + padY * 2;
+
+		void Bubble(int li, float topY, float fade)
 		{
-			_msgScroll += (float)((target - _msgScroll) * (1.0 - Math.Exp(-dt * 5.5)));
-			if (Math.Abs(target - _msgScroll) < 0.4f)
-			{
-				_msgScroll = target;
-			}
-		}
-		for (int li = 0; li <= idx; li++)
-		{
+			var b = Lay(li);
+			bool mine = Right(li);
+			float bw = Math.Max(b.Width + padX * 2, 96f);
+			var r = SKRect.Create(mine ? right - bw : left, topY, bw, b.Height + padY * 2);
 			double age = pos - lines[li].Start;
-			double alpha = 1.0;
-			float yOff = 0f;
-			if (age < 0.42)
-			{
-				double e = Gfx.Standard(Math.Clamp(age / 0.42, 0.0, 1.0));
-				alpha = e;
-				yOff = (float)((1.0 - e) * 16.0);
-			}
-			float topY = viewTop + tops[li] - _msgScroll + yOff;
-			float bh = Layout(lines[li].Text).bh;
-			if (topY + bh < -24f || topY > h + 24f)
-			{
-				continue;
-			}
-			if (topY < viewTop + 40f)
-			{
-				alpha *= Math.Clamp((topY - viewTop + 66f) / 106.0, 0.0, 1.0);
-			}
-			bool tail = li == idx || Right(li + 1) != Right(li);
-			Bubble(li, topY, alpha, tail);
+			float grow = Motion.Reduced ? 1f : Glass.SpringT((float)Math.Clamp(age / 0.5, 0, 1)), a = fade * Motion.OutCubic(age / 0.18);
+			c.Save();
+			float ox = mine ? r.Right : r.Left;
+			c.Translate(ox, r.Bottom); c.Scale(0.62f + 0.38f * grow); c.Translate(-ox, -r.Bottom);
+			int next = li + 1;
+			while (next <= idx && lines[next].Text.Trim().Length == 0) next++;
+			Shape(r, mine, next > idx || Right(next) != mine, a);
+			float tx = r.Left + (bw - b.Width) / 2f;
+			Type.Flat(c, b, tx, r.Top + padY, Stage.White(a));
+			c.Restore();
 		}
-		if (typingFor >= 0)
+
+		void Shape(SKRect r, bool mine, bool tail, float a)
 		{
-			bool right = Right(typingFor);
-			float tw = size * 3.2f;
-			float tx0 = right ? (rightEdge - tw) : leftEdge;
-			float topY = viewTop + contentH + GapBefore(typingFor) - _msgScroll;
-			if (topY < h + 24f && topY + typingH > -24f)
+			using var p = new SKPaint { IsAntialias = true };
+			if (mine)
 			{
-				SKColor col = (right ? blue : charcoal).WithAlpha(235);
-				using (SKPaint paint = new SKPaint { Color = col, IsAntialias = true })
-				{
-					Glass.DrawSquircle(canvas2, new SKRect(tx0, topY, tx0 + tw, topY + typingH), Math.Min(typingH * 0.5f, size * 1.12f), paint);
-				}
-				float cy = topY + typingH / 2f;
-				float r = size * 0.11f;
-				for (int d = 0; d < 3; d++)
-				{
-					double a = 0.45 + 0.55 * (0.5 + 0.5 * Math.Sin(pos * 5.2 + d * 1.05));
-					using SKPaint dot = new SKPaint
-					{
-						Color = SKColors.White.WithAlpha((byte)(235.0 * a)),
-						IsAntialias = true
-					};
-					canvas2.DrawCircle(tx0 + tw / 2f + (d - 1) * r * 3.4f, cy, r, dot);
-				}
+				p.Shader = SKShader.CreateLinearGradient(new SKPoint(0, header), new SKPoint(0, bottom), new[] { new SKColor(72, 164, 255), new SKColor(10, 122, 255) }, SKShaderTileMode.Clamp);
+				p.Color = Stage.White(a);
 			}
-		}
-		void Bubble(int li, float topY, double alphaMul, bool tail)
-		{
-			(List<string> wrapped, float bw, float bh, float inkShift) tuple = Layout(lines[li].Text);
-			List<string> item = tuple.wrapped;
-			float item2 = tuple.bw;
-			float item3 = tuple.bh;
-			float inkShift = tuple.inkShift;
-			bool right = Right(li);
-			float x0 = right ? (rightEdge - item2) : leftEdge;
-			float x1 = right ? rightEdge : (leftEdge + item2);
-			SKColor col = (right ? blue : charcoal).WithAlpha((byte)(255.0 * alphaMul));
-			using (SKPaint paint2 = new SKPaint
+			else p.Color = grey.Fade(a);
+			float rad = Math.Min(r.Height / 2f, 40f);
+			using var path = new SKPath();
+			path.AddRoundRect(r, rad, rad);
+			if (tail)
 			{
-				Color = col,
-				IsAntialias = true
-			})
-			{
-				Glass.DrawSquircle(canvas2, new SKRect(x0, topY, x1, topY + item3), Math.Min(item3 * 0.5f, size * 1.12f), paint2);
-				if (tail)
-				{
-					using SKPath sKPath = new SKPath();
-					if (right)
-					{
-						sKPath.MoveTo(x1 - 24f, topY + item3 - 6f);
-						sKPath.LineTo(x1 + 8f, topY + item3 + 5f);
-						sKPath.LineTo(x1 - 3f, topY + item3 - 19f);
-					}
-					else
-					{
-						sKPath.MoveTo(x0 + 24f, topY + item3 - 6f);
-						sKPath.LineTo(x0 - 8f, topY + item3 + 5f);
-						sKPath.LineTo(x0 + 3f, topY + item3 - 19f);
-					}
-					sKPath.Close();
-					canvas2.DrawPath(sKPath, paint2);
-				}
+				// the curl at the foot of the last bubble in a group, joined in one path so it never seams
+				float s = mine ? 1 : -1, ex = mine ? r.Right : r.Left, by = r.Bottom;
+				using var t = new SKPath();
+				t.MoveTo(ex - s * 4f, by - 40f);
+				t.CubicTo(ex - s * 1f, by - 18f, ex + s * 5f, by - 6f, ex + s * 16f, by - 0.5f);
+				t.CubicTo(ex + s * 2f, by + 2.5f, ex - s * 14f, by - 1f, ex - s * 26f, by - 11f);
+				t.Close();
+				using var joined = path.Op(t, SKPathOp.Union);
+				if (joined != null) { c.DrawPath(joined, p); return; }
 			}
-			(float Ascent, float Descent) tuple2 = Gfx.Metrics(Gfx.Regular, size);
-			float item4 = tuple2.Ascent;
-			float item5 = tuple2.Descent;
-			SKColor tcol = SKColors.White.WithAlpha((byte)(255.0 * alphaMul));
-			for (int k = 0; k < item.Count; k++)
-			{
-				float ly = topY + 8f + ((float)k + 0.5f) * size * 1.25f;
-				Glass.Draw(canvas2, item[k], x0 + padX - inkShift, ly - (item4 + item5) / 2f, Glass.Text, size, tcol, 0f);
-			}
-		}
-		(List<string> wrapped, float bw, float bh, float inkShift) Layout(string text)
-		{
-			var key = (text, (int)(size * 4), (int)(maxBubbleW * 2));
-			if (_msgLay.TryGetValue(key, out var cached)) return cached;
-			List<string> list3 = new List<string>();
-			string text2 = "";
-			// Bubble width hugs the widest line's INK (not its advance —
-			// advances carry side bearings that showed up as dead space),
-			// measured with the same face the bubble draws with.
-			float maxInk = 0f;
-			float shift = 0f;
-			void Commit(string line)
-			{
-				list3.Add(line);
-				(float iw, float il) = Glyphs.MeasureInk(line, Glass.Text, size);
-				if (iw > maxInk)
-				{
-					maxInk = iw;
-					shift = il;
-				}
-			}
-			string[] array = text.Split(' ');
-			foreach (string text3 in array)
-			{
-				string text4 = ((text2.Length == 0) ? text3 : (text2 + " " + text3));
-				if (Glyphs.MeasureInk(text4, Glass.Text, size).Width > maxBubbleW - padX * 2f && text2.Length > 0)
-				{
-					Commit(text2);
-					text2 = text3;
-				}
-				else
-				{
-					text2 = text4;
-				}
-			}
-			if (text2.Length > 0)
-			{
-				Commit(text2);
-			}
-			var result = (wrapped: list3, bw: maxInk + padX * 2f, bh: (float)list3.Count * size * 1.25f + 16f, inkShift: shift);
-			if (_msgLay.Count > 256) _msgLay.Clear();
-			_msgLay[key] = result;
-			return result;
+			c.DrawPath(path, p);
 		}
 	}
 
-	private static void Poster(SKCanvas canvas, Player player, float w, float h)
-	{
-		List<LyricLine> lines = player.Lines;
-		int num = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		List<WordSpan> spans = Spans(player, num);
-		PosterStyle.Draw(canvas, spans, player.Position, player.Accent, w, h, $"{player.Snapshot?.TrackId}:{num}", ((object)player.Snapshot == null) ? 0f : (NowPlayingCard.Height(h) + h * 0.05f + 24f));
-		TrackSnapshot snapshot = player.Snapshot;
-		if ((object)snapshot != null)
-		{
-			NowPlayingCard.Draw(canvas, player.Cover, snapshot.Title, snapshot.Artist, snapshot.DurationSec, w, h);
-		}
-	}
+	private static int _typer;
 
-	private static void Stack(SKCanvas canvas, Player player, float w, float h)
+	// ------------------------------------------------------------------ urdu film
+	private static void Urdu(SKCanvas c, Player player, float w, float h, double time)
 	{
-		List<LyricLine> lines = player.Lines;
-		int idx = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		List<WordSpan> list = Spans(player, idx);
-		double position = player.Position;
-		float num = 60.9f;
-		float num2 = (float)list.Count * num;
-		float num3 = h * 0.5f - num2 / 2f;
-		for (int num4 = 0; num4 < list.Count; num4++)
-		{
-			double num5 = Gfx.Prog(list[num4], position);
-			int num6;
-			float num7;
-			if (num5 > 0.0)
-			{
-				num6 = ((num5 < 1.0) ? 1 : 0);
-				if (num6 != 0)
-				{
-					num7 = 51.24f;
-					goto IL_0094;
-				}
-			}
-			else
-			{
-				num6 = 0;
-			}
-			num7 = 42f;
-			goto IL_0094;
-			IL_0094:
-			float size = num7;
-			SKColor color = ((num6 != 0) ? player.Accent : ((num5 >= 1.0) ? SKColors.White : new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 64)));
-			if (num6 != 0)
-			{
-				float num8 = Gfx.Measure(list[num4].Text, Gfx.Bold, size);
-				var (num9, num10) = Gfx.Metrics(Gfx.Bold, size);
-				using SKPaint paint = new SKPaint
-				{
-					Color = player.Accent.WithAlpha(150),
-					MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Soft.Cap(14f))
-				};
-				using SKFont font = new SKFont(Gfx.Bold, size);
-				Glyphs.Draw(canvas, list[num4].Text, w / 2f - num8 / 2f, num3 + num / 2f - (num9 + num10) / 2f, Gfx.Bold, size, player.Accent.WithAlpha(150));
-			}
-			Gfx.CentreLine(canvas, list[num4].Text, w / 2f, num3 + num / 2f, Gfx.Bold, size, color);
-			num3 += num;
-		}
-	}
-
-	private static void Urdu(SKCanvas canvas, Player player, float w, float h, double time)
-	{
-		List<LyricLine> lines = player.Lines;
-		int num = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		string text = lines[num].Text;
-		if (!text.Any((char c) => c >= '\u0600' && c <= 'ۿ'))
-		{
-			Aurora(canvas, player, w, h, time, withLines: true);
-			return;
-		}
+		SKColor cream = new(246, 230, 196), gold = new(206, 164, 88);
+		var frame = new SKRect(76f, 62f, w - 76f, h - Stage.Foot - 6f);
 		if (PaintBg)
 		{
-			int saved = Pass;
-			Pass = 1;
-			Aurora(canvas, player, w, h, time, withLines: false);
-			Pass = saved;
+			c.DrawColor(new SKColor(34, 8, 14));
+			Glass.Light(c, w * 0.5f, h * 0.44f, Math.Max(w, h) * 0.56f, new SKColor(150, 34, 44, 190));
+			Glass.Light(c, w * 0.5f, h * 0.2f, Math.Max(w, h) * 0.36f, Glass.Mix(new SKColor(214, 120, 60), player.Accent, 0.25f).WithAlpha(70));
+			Glass.Vignette(c, w, h, 0.05f, 0.62f);
+			using var p = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.5f, Color = gold.WithAlpha(190) };
+			Notched(frame, 46f, p);
+			p.StrokeWidth = 1.2f; p.Color = gold.WithAlpha(110);
+			Notched(SKRect.Inflate(frame, -14f, -14f), 46f, p);
+			p.Style = SKPaintStyle.Fill; p.Color = gold.WithAlpha(210);
+			foreach (var pt in new[] { new SKPoint(frame.Left + 22f, frame.Top + 22f), new SKPoint(frame.Right - 22f, frame.Top + 22f), new SKPoint(frame.Left + 22f, frame.Bottom - 22f), new SKPoint(frame.Right - 22f, frame.Bottom - 22f) })
+				Star(pt, 15f, p);
 		}
-		if (!PaintFg)
+		if (!PaintFg) return;
+		var (lines, idx) = Stage.Current(player);
+		bool script = Glyphs.IsRtl(lines[idx].Text);
+		float cy = frame.MidY - 26f;
+		Type.Roll(c, player, w / 2f, cy, new Type.RollStyle
 		{
-			return;
+			Face = script ? Glyphs.Nastaliq : Looks.Serif, Size = script ? 128f : 112f, MaxW = frame.Width - 260f, Rows = 3, Before = 0, After = 0, Gap = 80f, Context = 0.92f, MaxH = 560f, Lift = 0f,
+			Sung = cream, Unsung = cream.WithAlpha(92)
+		});
+		var snap = player.Snapshot;
+		if (snap != null)
+		{
+			string credit = snap.Title + "  ·  " + snap.Artist;
+			float y = frame.Bottom - 78f, half = Type.LabelWidth(credit, Looks.Serif, 30f, w * 0.5f) / 2f + 34f;
+			Type.Label(c, credit, w / 2f, y, Looks.Serif, 30f, gold, maxW: w * 0.5f);
+			using var p = new SKPaint { IsAntialias = true, StrokeWidth = 1.5f, Color = gold.WithAlpha(150) };
+			c.DrawLine(w / 2f - half - 130f, y, w / 2f - half, y, p);
+			c.DrawLine(w / 2f + half, y, w / 2f + half + 130f, y, p);
 		}
-		SKTypeface sKTypeface = SKTypeface.FromFamilyName("Noto Nastaliq Urdu") ?? Glyphs.Arabic;
-		float num2 = Glyphs.Measure(text, sKTypeface, 57f);
-		float num3 = w / 2f - num2 / 2f;
-		double position = player.Position;
-		double start = lines[num].Start;
-		double num4 = ((num + 1 < lines.Count) ? lines[num + 1].Start : Math.Max(start + 4.0, player.Snapshot?.DurationSec ?? (start + 4.0)));
-		double num5 = Math.Clamp((position - start) / Math.Max(num4 - start, 0.1), 0.0, 1.0);
-		Glyphs.Draw(canvas, text, num3, h * 0.52f, sKTypeface, 57f, SKColors.White);
-		if (num5 > 0.0)
+
+		void Notched(SKRect r, float n, SKPaint p)
 		{
-			canvas.Save();
-			canvas.ClipRect(new SKRect(num3 + num2 * (1f - (float)num5), 0f, num3 + num2, h));
-			Glyphs.Draw(canvas, text, num3, h * 0.52f, sKTypeface, 57f, player.Accent2);
-			canvas.Restore();
+			using var path = new SKPath();
+			path.MoveTo(r.Left + n, r.Top); path.LineTo(r.Right - n, r.Top); path.ArcTo(SKRect.Create(r.Right - n, r.Top - n, n * 2, n * 2), 180, -90, false);
+			path.LineTo(r.Right, r.Bottom - n); path.ArcTo(SKRect.Create(r.Right - n, r.Bottom - n, n * 2, n * 2), 270, -90, false);
+			path.LineTo(r.Left + n, r.Bottom); path.ArcTo(SKRect.Create(r.Left - n, r.Bottom - n, n * 2, n * 2), 0, -90, false);
+			path.LineTo(r.Left, r.Top + n); path.ArcTo(SKRect.Create(r.Left - n, r.Top - n, n * 2, n * 2), 90, -90, false);
+			path.Close();
+			c.DrawPath(path, p);
+		}
+
+		void Star(SKPoint o, float r, SKPaint p)
+		{
+			using var path = new SKPath();
+			for (int i = 0; i < 16; i++)
+			{
+				double a = i * Math.PI / 8;
+				float q = i % 2 == 0 ? r : r * 0.62f;
+				var pt = new SKPoint(o.X + q * (float)Math.Cos(a), o.Y + q * (float)Math.Sin(a));
+				if (i == 0) path.MoveTo(pt); else path.LineTo(pt);
+			}
+			path.Close();
+			c.DrawPath(path, p);
 		}
 	}
 
-	private static void Ship(SKCanvas canvas, Player player, float w, float h)
+	// ------------------------------------------------------------------ stacked words
+	private static void Stack(SKCanvas c, Player player, float w, float h)
 	{
-		Player player2 = player;
-		SKCanvas canvas2 = canvas;
-		canvas2.Save();
-		canvas2.RotateDegrees(-4f, w / 2f, h / 2f);
-		List<LyricLine> lines = player2.Lines;
-		int idx = Math.Clamp(player2.CurrentLineIndex, 0, lines.Count - 1);
-		double pos = player2.Position;
-		Row(idx - 1, h * 0.3f, 40f, 60);
-		Row(idx, h * 0.52f, 54f, 78);
-		Row(idx + 1, h * 0.74f, 40f, 60);
-		canvas2.Restore();
-		void Row(int li, float cy, float size, byte ghostAlpha)
+		var (lines, idx) = Stage.Current(player);
+		var spans = Spans(player, idx);
+		float cy = (h - Stage.Foot) * 0.5f + 16f, into = Stage.S.Ease(0.5);
+		if (spans.Count == 0) { Type.Break(c, w / 2f, cy, 11f, player, idx, SKColors.White); return; }
+		double pos = player.Position;
+		int cur = 0;
+		for (int i = 0; i < spans.Count; i++) if (pos >= spans[i].Start) cur = i;
+		// the column turns like a drum: the word being sung is always at the centre
+		float focus = Stage.S.Spring("stack" + idx, cur, 170, 22, -0.6f);
+		float big = 190f * Stage.TextScale, small = 96f * Stage.TextScale;
+		float Y(float d) => Math.Sign(d) * (float)(big * 0.86 * Math.Min(1, Math.Abs(d)) + small * 1.12 * Math.Max(0, Math.Abs(d) - 1));
+		SKColor hot = Glass.Tone(player.Accent, 90, 74);
+		for (int i = 0; i < spans.Count; i++)
 		{
-			if (li >= 0 && li < lines.Count)
+			float d = i - focus, near = (float)Math.Exp(-d * d * 1.3f);
+			float y = cy + Y(d), fade = 1f - Math.Clamp((Math.Abs(y - cy) - (h - Stage.Foot) * 0.33f) / 110f, 0f, 1f);
+			if (fade <= 0) continue;
+			float size = small + (big - small) * near, ww = Glass.Width(spans[i].Text, Gfx.Bold, size);
+			if (ww > w * 0.86f) { size *= w * 0.86f / ww; ww = w * 0.86f; }
+			SKColor rest = i < focus ? Stage.White(0.56f) : Stage.Unsung(Stage.White(0.24f));
+			SKColor ink = Glass.Mix(rest, i == cur && pos >= spans[i].Start ? Stage.Sung(Glass.Mix(SKColors.White, hot, 1f - Motion.InOut((pos - spans[i].Start) / 0.5))) : rest, near);
+			var (asc, desc) = Glyphs.Metrics(Gfx.Bold, size);
+			Glass.Draw(c, spans[i].Text, w / 2f - ww / 2f, y - (asc + desc) / 2f, Gfx.Bold, size, ink.Fade(fade * into));
+		}
+	}
+
+	// ------------------------------------------------------------------ sailing lines
+	private static void Ship(SKCanvas c, Player player, float w, float h)
+	{
+		var (lines, idx) = Stage.Current(player);
+		double pos = player.Position;
+		float cy = (h - Stage.Foot) * 0.5f + 16f, glide = Stage.S.Scroll;
+		c.Save();
+		c.RotateDegrees(-4f, w / 2f, cy);
+		const float left = 190f;
+		float maxW = w - left * 2;
+		// rows keep clear of each other however tall the text is
+		float tall = Type.Set(Spans(player, idx), Gfx.Bold, 112f, maxW, 2, 0f, 1.18f).Height, side = 0f;
+		for (int li = Math.Max(0, idx - 1); li <= Math.Min(lines.Count - 1, idx + 1); li++)
+			if (li != idx) side = Math.Max(side, Type.Set(Spans(player, li), Gfx.Bold, 112f, maxW, 2, 0f, 1.18f).Height);
+		float sep = Stage.S.Spring("sep", Math.Max(250f, (tall + side * 0.56f) / 2f + 48f), 90, 19);
+		// each line sails across: in from the right, a moment at the centre, out to the left
+		for (int li = Math.Max(0, idx - 2); li <= Math.Min(lines.Count - 1, idx + 2); li++)
+		{
+			float d = li - Math.Max(0, glide), near = Math.Clamp(1f - Math.Abs(d), 0f, 1f), vis = 1f - Math.Clamp(Math.Abs(d) - 1f, 0f, 1f);
+			if (vis <= 0) continue;
+			var b = Type.Set(Spans(player, li), Gfx.Bold, 112f, maxW, 2, 0f, 1.18f);
+			float z = 0.56f + 0.44f * near, x = left + d * 150f, y = cy + Math.Sign(d) * Math.Min(1f, Math.Abs(d)) * sep + (Math.Abs(d) > 1 ? (d - Math.Sign(d)) * 170f : 0);
+			c.Save();
+			c.Translate(x, y);
+			c.Scale(z);
+			if (b.Words.Length == 0) { Type.Break(c, 60f, 0, 11f, player, li, Stage.White(near)); c.Restore(); continue; }
+			float ty = -b.Height / 2f;
+			int cur = li == player.CurrentLineIndex ? Active(b, pos) : -1;
+			SKRect pill = default;
+			if (cur >= 0)
 			{
-				List<WordSpan> list = Spans(player2, li);
-				float num = w * 0.09f;
-				float num2 = Gfx.Measure(" ", Gfx.Bold, size);
-				(float Ascent, float Descent) tuple = Gfx.Metrics(Gfx.Bold, size);
-				float item = tuple.Ascent;
-				float item2 = tuple.Descent;
-				float num3 = cy - (item + item2) / 2f;
-				for (int i = 0; i < list.Count; i++)
+				ref readonly var a = ref b.Words[cur];
+				string k = "sail" + li + "r" + a.Row; // each row has its own pill, so it never cuts across the line
+				float py = ty + a.Row * b.RowH + b.RowH / 2f;
+				float px = Stage.S.Spring(k + "x", a.X, 300, 30), pw = Stage.S.Spring(k + "w", a.W, 300, 30, a.W * 0.3f), pc = py;
+				pill = SKRect.Create(px - 22f, pc - b.Size * 0.62f, pw + 44f, b.Size * 1.24f);
+				using var p = new SKPaint { IsAntialias = true, Color = Stage.White(near) };
+				c.DrawRoundRect(pill, 26f, 26f, p);
+			}
+			SKColor past = Stage.White(0.36f), done = Stage.Sung(SKColors.White), todo = Stage.Unsung(Stage.White(0.36f));
+			SKColor Tint(in Word word) => Glass.Mix(past, li < player.CurrentLineIndex || (li == player.CurrentLineIndex && pos >= word.Start) ? done : todo, near).Fade(vis);
+			foreach (var word in b.Words) Glyphs.Draw(c, word.Text, word.X, ty + word.Base, b.Face, b.Size, Tint(word), b.Tracking);
+			if (cur >= 0)
+			{
+				// inside the pill the type is dark; the boundary moves with it
+				c.Save();
+				using var clip = new SKPath();
+				clip.AddRoundRect(pill, 26f, 26f);
+				c.ClipPath(clip, SKClipOperation.Intersect, true);
+				foreach (var word in b.Words) Glyphs.Draw(c, word.Text, word.X, ty + word.Base, b.Face, b.Size, new SKColor(14, 14, 20).Fade(near), b.Tracking);
+				c.Restore();
+			}
+			c.Restore();
+		}
+		c.Restore();
+	}
+
+	// ------------------------------------------------------------------ tree branch
+	private static void Branches(SKCanvas c, Player player, float w, float h, double time)
+	{
+		var (lines, idx) = Stage.Current(player);
+		float cy = (h - Stage.Foot) * 0.5f + 16f, into = Stage.S.Ease(0.6);
+		int prev = Stage.S.Previous;
+		if (into < 0.98f && prev >= 0 && prev < lines.Count) Bough(prev, 1f - into, true);
+		Bough(idx, 1f, false);
+
+		void Bough(int li, float alpha, bool old)
+		{
+			var spans = Spans(player, li);
+			double pos = old ? double.MaxValue : player.Position;
+			if (spans.Count == 0) { Type.Break(c, w / 2f, cy, 11f, player, li, Stage.White(alpha)); return; }
+			int n = spans.Count;
+			float size = 84f * Stage.TextScale, len = w - 260f;
+			// neighbours sit on opposite sides, so each word may use the space of about two
+			float need = 0;
+			for (int i = 0; i + 2 < n; i++) need = Math.Max(need, (Glyphs.Measure(spans[i].Text, Gfx.Bold, size) + Glyphs.Measure(spans[i + 2].Text, Gfx.Bold, size)) / 2f + 44f);
+			float slot = len / n;
+			if (need > slot * 2) size *= slot * 2 / need;
+			bool rtl = Glyphs.IsRtl(lines[li].Text);
+			float sway = Motion.Reduced ? 0 : (float)Math.Sin(time * 0.6) * 5f, flip = li % 2 == 0 ? 1f : -1f;
+			SKPoint At(float u)
+			{
+				float x = 130f + len * u;
+				if (rtl) x = w - x;
+				return new SKPoint(x, cy + flip * (70f - 140f * u) + (float)Math.Sin(u * 5.2 + li) * 26f + sway * u);
+			}
+			double end = spans[n - 1].End, start = lines[li].Start;
+			float grown = 0;
+			for (int i = 0; i < n; i++) if (pos >= spans[i].Start) grown = (i + (float)Gfx.Prog(spans[i], pos)) / n;
+			SKColor bark = Glass.Mix(Glass.Tone(player.Accent, 40, 66), new SKColor(196, 158, 116), 0.55f), leafA = Glass.Tone(player.Accent, 66, 62), leafB = Glass.Tone(player.Accent2, 60, 60);
+			using var p = new SKPaint { IsAntialias = true, StrokeCap = SKStrokeCap.Round, Style = SKPaintStyle.Stroke };
+			void Limb(float to, SKColor color)
+			{
+				const int seg = 60;
+				for (int s = 0; s < seg * to; s++)
 				{
-					float num4 = Gfx.Measure(list[i].Text, Gfx.Bold, size);
-					double num5 = ((li < idx) ? 1.0 : ((li > idx) ? 0.0 : Gfx.Prog(list[i], pos)));
-					if (li == idx && num5 > 0.0 && num5 < 1.0)
-					{
-						using SKPaint paint = new SKPaint
-						{
-							Color = SKColors.White,
-							IsAntialias = true
-						};
-						canvas2.DrawRoundRect(new SKRect(num - 10f, num3 + item - 8f, num + num4 + 10f, num3 + item2 + 8f), 12f, 12f, paint);
-						Gfx.Text(canvas2, list[i].Text, num, num3, Gfx.Bold, size, SKColors.Black);
-					}
-					else
-					{
-						byte alpha = ((num5 >= 1.0) ? byte.MaxValue : ghostAlpha);
-						Gfx.Text(canvas2, list[i].Text, num, num3, Gfx.Bold, size, new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, alpha));
-					}
-					num += num4 + num2;
+					float u0 = s / (float)seg, u1 = Math.Min(to, (s + 1) / (float)seg);
+					p.StrokeWidth = 11f - 7.5f * u0;
+					p.Color = color;
+					c.DrawLine(At(u0), At(u1), p);
 				}
 			}
-		}
-	}
-
-	private static void Branches(SKCanvas canvas, Player player, float w, float h)
-	{
-		List<LyricLine> lines = player.Lines;
-		int num = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		List<WordSpan> list = Spans(player, num);
-		double position = player.Position;
-		int num2 = (int)(lines[num].Start * 10.0) % 40 - 20;
-		float x0 = w * 0.5f;
-		float y0 = h * 0.88f;
-		float cxp = w * (0.5f + (float)num2 / 100f);
-		float cyp = h * 0.55f;
-		float x1 = w * (0.5f - (float)num2 / 130f);
-		float y1 = h * 0.24f;
-		using (SKPath sKPath = new SKPath())
-		{
-			sKPath.MoveTo(x0, y0);
-			sKPath.QuadTo(cxp, cyp, x1, y1);
-			using SKPaint paint = new SKPaint
+			if (!old) Limb(1f, Glass.Mix(new SKColor(22, 18, 30), bark, 0.34f));
+			if (!old) Limb(Math.Min(1f, grown), bark); else Limb(1f, bark.Fade(alpha));
+			for (int i = 0; i < n; i++)
 			{
-				Color = new SKColor(122, 86, 52),
-				StrokeWidth = 5f,
-				Style = SKPaintStyle.Stroke,
-				IsAntialias = true
-			};
-			canvas.DrawPath(sKPath, paint);
-		}
-		(float Ascent, float Descent) tuple = Gfx.Metrics(Gfx.Bold, 33f);
-		float item = tuple.Ascent;
-		float item2 = tuple.Descent;
-		for (int i = 0; i < list.Count; i++)
-		{
-			SKPoint c = PointAt((list.Count <= 1) ? 0.5 : (((double)i + 0.5) / (double)list.Count));
-			double num3 = Gfx.Prog(list[i], position);
-			using (SKPaint paint2 = new SKPaint
-			{
-				Color = ((num3 > 0.0) ? player.Accent : new SKColor(120, 118, 120)),
-				IsAntialias = true
-			})
-			{
-				canvas.DrawCircle(c, (num3 > 0.0 && num3 < 1.0) ? 8f : 5.5f, paint2);
-			}
-			float num4 = Gfx.Measure(list[i].Text, Gfx.Bold, 33f);
-			bool flag = i % 2 == 0;
-			float x2 = c.X + (flag ? 12f : (-12f - num4));
-			float num5 = c.Y + (float)(flag ? (-18) : 30);
-			Gfx.Text(canvas, list[i].Text, x2, num5 - (item + item2) / 2f, Gfx.Bold, 33f, (num3 >= 1.0) ? SKColors.White : new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 110));
-		}
-		SKPoint PointAt(double t)
-		{
-			return new SKPoint((float)((1.0 - t) * (1.0 - t) * (double)x0 + 2.0 * (1.0 - t) * t * (double)cxp + t * t * (double)x1), (float)((1.0 - t) * (1.0 - t) * (double)y0 + 2.0 * (1.0 - t) * t * (double)cyp + t * t * (double)y1));
-		}
-	}
-
-	private static void Web(SKCanvas canvas, Player player, float w, float h)
-	{
-		float num = w / 2f;
-		float num2 = h / 2f;
-		float num3 = Math.Min(w, h) * 0.44f;
-		using (SKPaint paint = new SKPaint
-		{
-			Color = new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 52),
-			StrokeWidth = 1.2f,
-			Style = SKPaintStyle.Stroke,
-			IsAntialias = true
-		})
-		{
-			for (int i = 0; i < 8; i++)
-			{
-				double num4 = (double)i * Math.PI / 4.0;
-				canvas.DrawLine(num, num2, num + (float)Math.Cos(num4) * num3, num2 + (float)Math.Sin(num4) * num3, paint);
-			}
-			float[] array = new float[3] { 0.36f, 0.68f, 1f };
-			foreach (float num5 in array)
-			{
-				using SKPath sKPath = new SKPath();
-				for (int k = 0; k <= 8; k++)
+				float u = (i + 0.5f) / n, side = i % 2 == 0 ? -1 : 1;
+				var node = At(u);
+				float bloom = old ? 1f : Glass.SpringT((float)Math.Clamp((pos - spans[i].Start) / 0.6, 0, 1));
+				var tip = new SKPoint(node.X + 14f, node.Y + side * (46f + size * 0.1f));
+				p.Style = SKPaintStyle.Stroke; p.StrokeWidth = 3.5f; p.Color = bark.Fade(alpha * (0.35f + 0.65f * Math.Min(1, bloom)));
+				using (var stem = new SKPath()) { stem.MoveTo(node); stem.QuadTo(node.X + 2f, node.Y + side * 24f, tip.X, tip.Y); c.DrawPath(stem, p); }
+				p.Style = SKPaintStyle.Fill;
+				for (int l = 0; l < 3 && bloom > 0.02f; l++)
 				{
-					double num6 = (double)k * Math.PI / 4.0 + 0.39;
-					float num7 = 1f - 0.16f * ((k % 2 == 0) ? 1f : 0.4f);
-					float x = num + (float)Math.Cos(num6) * num3 * num5 * num7;
-					float y = num2 + (float)Math.Sin(num6) * num3 * num5 * num7;
-					if (k == 0)
-					{
-						sKPath.MoveTo(x, y);
-					}
-					else
-					{
-						sKPath.LineTo(x, y);
-					}
+					p.Color = Glass.Mix(leafA, leafB, (i + l) % 3 / 2f).Fade(alpha * Math.Min(1, bloom));
+					Leaf(tip, side * (l - 1) * 52f + (side < 0 ? -90 : 90) + (l == 1 ? 24f : 0), (l == 1 ? 34f : 27f) * bloom);
 				}
-				canvas.DrawPath(sKPath, paint);
+				float ww = Glass.Width(spans[i].Text, Gfx.Bold, size);
+				var (asc, desc) = Glyphs.Metrics(Gfx.Bold, size);
+				float ty = tip.Y + side * (46f + size * 0.42f) - (asc + desc) / 2f, tx = Math.Clamp(node.X + 14f - ww / 2f, 60f, w - 60f - ww);
+				SKColor ink = Glass.Mix(Stage.Unsung(Stage.White(0.30f)), Stage.Sung(SKColors.White), Math.Min(1f, Motion.OutCubic((pos - spans[i].Start) / 0.35)));
+				Glass.Draw(c, spans[i].Text, tx, ty, Gfx.Bold, size, ink.Fade(old ? alpha : Math.Max(into, 0.01f)));
+			}
+
+			void Leaf(SKPoint o, float deg, float r)
+			{
+				using var leaf = new SKPath();
+				leaf.MoveTo(0, 0); leaf.QuadTo(r * 0.5f, -r * 0.42f, r, 0); leaf.QuadTo(r * 0.5f, r * 0.42f, 0, 0); leaf.Close();
+				c.Save(); c.Translate(o.X, o.Y); c.RotateDegrees(deg); c.DrawPath(leaf, p); c.Restore();
 			}
 		}
-		List<LyricLine> lines = player.Lines;
-		int idx = Math.Clamp(player.CurrentLineIndex, 0, lines.Count - 1);
-		List<WordSpan> list = Spans(player, idx);
-		double position = player.Position;
-		for (int l = 0; l < list.Count; l++)
+	}
+
+	// ------------------------------------------------------------------ picture words
+	private static void Pictures(SKCanvas c, Player player, float w, float h)
+	{
+		double pos = player.Position;
+		Type.Roll(c, player, w / 2f, (h - Stage.Foot) * 0.5f + 40f, new Type.RollStyle
 		{
-			double num8 = (double)l * 0.92;
-			float num9 = 44f + (float)l * (num3 - 60f) / (float)Math.Max(list.Count, 1);
-			float num10 = num + (float)Math.Cos(num8) * num9;
-			float num11 = num2 + (float)Math.Sin(num8) * num9;
-			double num12 = Gfx.Prog(list[l], position);
-			float num13 = Gfx.Measure(list[l].Text, Gfx.Bold, 31f);
-			(float Ascent, float Descent) tuple = Gfx.Metrics(Gfx.Bold, 31f);
-			float item = tuple.Ascent;
-			float item2 = tuple.Descent;
-			SKColor color = ((num12 >= 1.0) ? SKColors.White : ((num12 > 0.0) ? player.Accent : new SKColor(byte.MaxValue, byte.MaxValue, byte.MaxValue, 96)));
-			Gfx.Text(canvas, list[l].Text, num10 - num13 / 2f, num11 - (item + item2) / 2f, Gfx.Bold, 31f, color);
-		}
+			Face = Gfx.Bold, Size = 104f, MaxW = w * 0.84f, Rows = 3, Before = 0, After = 0, Gap = 130f, Context = 0.9f, Leading = 2.1f, MaxH = 720f,
+			Row = (li, cy, focus, vis, b, z) =>
+			{
+				if (focus <= 0.02f) return;
+				c.Save();
+				c.Translate(w / 2f, cy); c.Scale(z); c.Translate(-b.Width / 2f, -b.Height / 2f);
+				foreach (var word in b.Words)
+				{
+					string? pic = IconMap.For(word.Text);
+					if (pic == null) continue;
+					float pop = li < player.CurrentLineIndex || Motion.Reduced ? (pos >= word.Start ? 1f : 0f) : Glass.SpringT((float)Math.Clamp((pos - word.Start) / 0.55, 0, 1));
+					if (pop <= 0.01f) continue;
+					float s = b.Size * 0.92f * (0.4f + 0.6f * pop), pw = Glyphs.Measure(pic, Gfx.Emoji, s);
+					var (asc, desc) = Glyphs.Metrics(Gfx.Emoji, s);
+					Glyphs.Draw(c, pic, word.X + word.W / 2f - pw / 2f, word.Base - b.Size * 1.24f - (asc + desc) / 2f, Gfx.Emoji, s, Stage.White(Math.Min(1f, pop) * focus * vis));
+				}
+				c.Restore();
+			}
+		});
 	}
 }
