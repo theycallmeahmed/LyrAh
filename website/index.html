@@ -12,18 +12,18 @@
   <meta property="og:title" content="LyrAh — fullscreen lyrics for your Windows PC">
   <meta property="og:description" content="A free Windows app that shows lyrics fullscreen in 55 styles, with album-colour light that moves to the beat. No login needed — works with Spotify, YouTube Music, Apple Music and more.">
   <meta property="og:url" content="https://lyrah.ahmrah.tech/">
-  <meta property="og:image" content="https://lyrah.ahmrah.tech/assets/og-141.jpg">
+  <meta property="og:image" content="https://lyrah.ahmrah.tech/assets/og-150.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="LyrAh — fullscreen lyrics for your Windows PC. Free, 55 styles, no login needed.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="LyrAh — fullscreen lyrics for your Windows PC">
   <meta name="twitter:description" content="A free Windows app that shows lyrics fullscreen in 55 styles, with album-colour light that moves to the beat. No login needed — works with Spotify, YouTube Music, Apple Music and more.">
-  <meta name="twitter:image" content="https://lyrah.ahmrah.tech/assets/og-141.jpg">
+  <meta name="twitter:image" content="https://lyrah.ahmrah.tech/assets/og-150.jpg">
   <meta name="theme-color" content="#0b1020">
-  <link rel="icon" href="assets/icon/favicon.ico" sizes="any">
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/icon/lyrah-32.png">
-  <link rel="apple-touch-icon" href="assets/icon/lyrah-128.png">
+  <link rel="icon" href="assets/icon/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/svg+xml" href="assets/icon/favicon.svg?v=2" sizes="any">
+  <link rel="apple-touch-icon" href="assets/icon/apple-touch-icon.png?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
@@ -67,7 +67,7 @@
 }
   </script>
   <link rel="preload" as="image" href="assets/open/poster.jpg" fetchpriority="high">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
   <script>document.documentElement.classList.add('js')</script>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.min.js"}}</script>
   <link rel="stylesheet" href="hct2.css?v=20261225">
@@ -101,6 +101,7 @@
           </div>
         </div>
       </div>
+      <div class="open-brand"><img src="assets/mark.svg" alt="" width="320" height="416"><span>LyrAh</span></div>
       <div class="open-copy c1">
         <h1 class="sing">Fullscreen lyrics<br><em>for your Windows PC.</em></h1>
         <p class="lede">LyrAh puts lyrics across your screen in 55 styles, with light in the album’s colours that moves to the beat. No login needed — it follows whatever is playing: Spotify, YouTube Music, Apple Music and more. It is free.</p>
@@ -323,9 +324,11 @@
 
   <section class="features" id="light">
     <article class="feature lead">
+      <div class="lead-in">
       <h2 class="sing">Light that follows the record.</h2>
       <p>A soft rim around the display takes its colour from the album art and pulses with the beat. The background can pick up the same palette, so the room of the song stays on screen between lines.</p>
-      <div class="shot"><img src="assets/styles/glow.webp?v=2" alt="Glow style with album-coloured light" width="1400" height="788" loading="lazy" decoding="async"></div>
+      <div class="light-hold"><div class="rim" aria-hidden="true"></div><div class="shot"><img src="assets/styles/glow.webp?v=2" alt="Glow style with album-coloured light" width="1400" height="788" loading="lazy" decoding="async"></div></div>
+      </div>
     </article>
     <article class="feature">
       <div class="shot"><img class="crop" src="assets/ui/mini.webp?v=2" alt="LyrAh glass mini player" width="1400" height="788" loading="lazy" decoding="async"></div>
@@ -374,7 +377,7 @@
     <div class="price-in">
       <div>
         <h2 class="sing">The price.</h2>
-        <p class="amount">Free</p>
+        <p class="amount sing">Free</p>
       </div>
       <div>
         <p class="terms">No subscription, no trial clock, no in-app store. Download it and use all 55 styles.</p>
@@ -460,7 +463,17 @@
 
   <section class="get" id="get">
     <div class="get-card" id="download">
-      <img class="icon" src="assets/icon/lyrah-128.png" alt="LyrAh icon" width="128" height="128">
+      <svg class="icon" viewBox="0 0 512 512" role="img" aria-label="LyrAh logo">
+        <defs>
+          <linearGradient id="logo-sung" gradientUnits="userSpaceOnUse" x1="236" y1="0" x2="308" y2="0">
+            <stop offset="0" stop-color="#f1eee6"/>
+            <stop offset="1" stop-color="#36b37e"/>
+          </linearGradient>
+        </defs>
+        <rect width="512" height="512" rx="116" fill="#1c1c1a"/>
+        <rect x="3" y="3" width="506" height="506" rx="113" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="6"/>
+        <path class="stroke" pathLength="1" d="M142 341C234 313 344 225 353 153C357 118 339 100 313 100C267 100 229 170 217 267C206 361 225 412 273 412C314 412 344 387 370 344" fill="none" stroke="url(#logo-sung)" stroke-width="50" stroke-linecap="round"/>
+      </svg>
       <h2 class="sing">Every song, on your screen.</h2>
       <p class="pitch">A free lyrics display for Windows. 55 styles, album-colour light, a glass mini player. No login needed — works with Spotify, YouTube Music, Apple Music and more.</p>
       <div class="cta">
@@ -523,5 +536,6 @@
   </script>
 
   <script src="hct2.js?v=20261225"></script>
+  <script src="motion.js?v=1"></script>
 </body>
 </html>
