@@ -24,7 +24,7 @@
     <EmbeddedResource Remove="LyrAh.Tests/**" />
   </ItemGroup>
   <ItemGroup>
-    <AvaloniaResource Include="Assets/**" />
+    <AvaloniaResource Include="Assets/**" Exclude="Assets/Brand/**" />
     <EmbeddedResource Include="Assets/lyrah.ico" LogicalName="LyrAh.lyrah.ico" />
     <Content Include="Assets/Fonts/**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets/Backdrop/**" CopyToOutputDirectory="PreserveNewest" />

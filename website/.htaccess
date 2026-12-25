@@ -1,0 +1,9 @@
+# LyrAh site - canonical consolidation (30 Nov 2026, Search Console fix):
+# /index.html -> / on both hosts that serve this folder.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{HTTP_HOST} ^lyrah\.ahmrah\.tech$ [NC]
+RewriteRule ^index\.html$ https://lyrah.ahmrah.tech/ [R=301,L]
+RewriteCond %{HTTP_HOST} ^(www\.)?ahmrah\.tech$ [NC]
+RewriteRule ^index\.html$ https://ahmrah.tech/lyrah/ [R=301,L]
+</IfModule>
