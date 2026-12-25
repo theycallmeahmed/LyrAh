@@ -1,19 +1,10 @@
-/* High-craft transitions set 2 + UX + showpiece (2026-12-18).
-   Site only. Deliberately independent of app.js/film.js (the known
-   duplicate `const calm` there is left untouched) — the preview tabs
-   are driven from here so they work either way. */
+/* Site extras: download feedback, style search and favourites, highlights
+   arrows, mobile download bar and the style-compare slider. */
 (function () {
   "use strict";
   var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   var canHover = matchMedia("(hover:hover) and (pointer:fine)").matches;
   function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
-
-  /* descriptive button text */
-  document.querySelectorAll("a.btn").forEach(function (a) {
-    var t = a.textContent.trim();
-    if (t === "Download") a.textContent = "Download LyrAh for Windows";
-    if (t === "Get the latest") a.textContent = "Download the latest LyrAh";
-  });
 
   /* magnetic download CTA (hero primary) */
   var cta = document.querySelector('.open-copy a.btn[href="dl.php"], .hero a.btn[href="dl.php"]');
@@ -23,7 +14,7 @@
       var dx = (e.clientX - (r.left + r.width / 2)) / r.width;
       var dy = (e.clientY - (r.top + r.height / 2)) / r.height;
       cta.classList.add("hct-mag");
-      cta.style.transform = "translate(" + (dx * 7).toFixed(1) + "px," + (dy * 5).toFixed(1) + "px) scale(1.02)";
+      cta.style.transform = "translate(" + (dx * 6).toFixed(1) + "px," + (dy * 4).toFixed(1) + "px)";
     });
     cta.addEventListener("pointerleave", function () {
       cta.classList.remove("hct-mag"); cta.style.transform = "";
@@ -38,53 +29,10 @@
     });
   });
 
-  /* preview tabs: pill glide + switching + live-preview note.
-     (app.js may throw on the duplicate const calm; this stands alone.) */
-  var tabsBox = document.querySelector(".tabs");
-  var screen = document.getElementById("meet-screen");
-  if (tabsBox && screen) {
-    var tabs = Array.prototype.slice.call(tabsBox.querySelectorAll("[role='tab']"));
-    var imgs = Array.prototype.slice.call(screen.querySelectorAll("img"));
-    var pill = document.createElement("span");
-    pill.className = "hct-tabpill"; pill.setAttribute("aria-hidden", "true");
-    tabsBox.prepend(pill); document.body.classList.add("hct-pill-ready");
-    var note = document.createElement("p");
-    note.className = "hct-preview-note"; note.setAttribute("aria-live", "polite");
-    tabsBox.insertAdjacentElement("afterend", note);
-    var cur = 0, timer = null;
-    function movePill() {
-      var t = tabs[cur]; if (!t) return;
-      pill.style.left = t.offsetLeft + "px"; pill.style.top = t.offsetTop + "px";
-      pill.style.width = t.offsetWidth + "px"; pill.style.height = t.offsetHeight + "px";
-    }
-    function show(n) {
-      cur = ((n % imgs.length) + imgs.length) % imgs.length;
-      imgs.forEach(function (im, k) { im.classList.toggle("on", k === cur); });
-      tabs.forEach(function (t, k) { t.setAttribute("aria-selected", String(k === cur)); });
-      note.textContent = "Live preview — " + tabs[cur].textContent.trim() +
-        " style. Tap another style to see it on the laptop.";
-      movePill();
-    }
-    function restart() {
-      clearInterval(timer);
-      if (calm) return;
-      timer = setInterval(function () {
-        if (!document.hidden) show(cur + 1);
-      }, 4200);
-    }
-    tabs.forEach(function (t) {
-      t.addEventListener("click", function () { show(+t.dataset.i || 0); restart(); });
-    });
-    tabsBox.addEventListener("pointerenter", function () { clearInterval(timer); });
-    tabsBox.addEventListener("pointerleave", restart);
-    addEventListener("resize", movePill);
-    show(0); restart();
-  }
-
   /* style tiles: skeleton handoff, liquid-heart favourites, recently viewed */
   var tiles = Array.prototype.slice.call(document.querySelectorAll(".grid-22 .tile"));
   function tileName(tile) {
-    var s = tile.querySelector("span");
+    var s = tile.querySelector(".name");
     return s ? s.textContent.trim() : "";
   }
   var favs = store("lyrah_fav_styles") || [];
@@ -100,9 +48,9 @@
     heart.type = "button"; heart.className = "hct-heart";
     heart.setAttribute("aria-pressed", String(favs.indexOf(name) > -1));
     heart.setAttribute("aria-label", "Favourite the " + name + " style");
+    heart.title = "Favourite";
     heart.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-      '<path class="fill" d="M12 21s-7.5-4.9-10-9.3C.4 8.6 2.2 5 5.6 5c2 0 3.4 1.1 4.4 2.4h4C15 6.1 16.4 5 18.4 5c3.4 0 5.2 3.6 3.6 6.7C19.5 16.1 12 21 12 21z" transform="scale(.92) translate(1,0)"/>' +
-      '<path class="outline" d="M12 20.5S5 16 2.7 11.9C1.3 9.4 2.9 6 6 6c1.8 0 3.1 1 4 2.2.4.6 1.6.6 2 0C12.9 7 14.2 6 16 6c3.1 0 4.7 3.4 3.3 5.9C19 16 12 20.5 12 20.5z"/></svg>';
+      '<path d="M12 20.3S3.4 15.2 3.4 9.1A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8.6 2.3c0 6.1-8.6 11.2-8.6 11.2z"/></svg>';
     heart.addEventListener("click", function (e) {
       e.preventDefault(); e.stopPropagation();
       var i = favs.indexOf(name);
@@ -112,7 +60,7 @@
       heart.classList.remove("pop"); void heart.offsetWidth; heart.classList.add("pop");
     });
     tile.appendChild(heart);
-    tile.addEventListener("click", function () {
+    tile.querySelector("a").addEventListener("click", function () {
       var recent = (store("lyrah_recent_styles") || []).filter(function (n) { return n !== name; });
       recent.unshift(name); store("lyrah_recent_styles", recent.slice(0, 6));
       renderRecent();
@@ -147,8 +95,8 @@
   if (stylesHead && tiles.length) {
     var synonyms = {
       iphone: "lock screen|messages|wallet pass", ios: "lock screen|messages",
-      phone: "lock screen|messages|notifications", ocean: "sailboat|moonlit sea|tide",
-      space: "orbit|eclipse|globe|northern lights", night: "neon alley|night avenue|night city|moonlit sea|snow night",
+      phone: "lock screen|messages|notifications", ocean: "sailing lines|moonlit sea|tide",
+      space: "orbit|eclipse|black hole|northern lights", night: "neon alley|night avenue|desert night|moonlit sea|snow night",
       rain: "rain on glass|storm", code: "code|terminal", music: "record player|sound wave|album cover",
       urdu: "urdu film", arabic: "urdu film"
     };
@@ -202,7 +150,7 @@
   bar.className = "hct-stickybar";
   bar.innerHTML = "<span>LyrAh — free fullscreen lyrics for Windows</span>" +
     '<a href="dl.php">Download</a>' +
-    '<button type="button" aria-label="Dismiss download bar">✕</button>';
+    '<button type="button" aria-label="Dismiss download bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>';
   document.body.appendChild(bar);
   var dismissed = false;
   bar.querySelector("button").addEventListener("click", function () {
@@ -212,6 +160,31 @@
     bar.classList.toggle("show", !dismissed && scrollY > 700);
   }, { passive: true });
 
+  /* previous / next for the highlights reel (its scrollbar is hidden) */
+  var reel = document.getElementById("reel"), hlHead = document.querySelector(".hl-head");
+  if (reel && hlHead) {
+    var nav = document.createElement("div"); nav.className = "reel-nav";
+    nav.innerHTML = [["Previous highlight", "M15 5l-7 7 7 7"], ["Next highlight", "M9 5l7 7-7 7"]].map(function (b) {
+      return '<button type="button" aria-controls="reel" aria-label="' + b[0] + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' +
+        b[1] + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+    }).join("");
+    hlHead.appendChild(nav);
+    var arrows = nav.querySelectorAll("button");
+    var edges = function () {
+      arrows[0].setAttribute("aria-disabled", String(reel.scrollLeft < 8));
+      arrows[1].setAttribute("aria-disabled", String(reel.scrollLeft > reel.scrollWidth - reel.clientWidth - 8));
+    };
+    arrows.forEach(function (b, k) {
+      b.addEventListener("click", function () {
+        var step = reel.children[1].offsetLeft - reel.children[0].offsetLeft;
+        reel.scrollBy({ left: k ? step : -step, behavior: calm ? "auto" : "smooth" });
+      });
+    });
+    reel.addEventListener("scroll", edges, { passive: true });
+    addEventListener("resize", edges);
+    edges();
+  }
+
   /* showpiece: before/after style-compare drag, existing captures only */
   var stylesSec = document.getElementById("styles");
   if (stylesSec) {
@@ -219,18 +192,19 @@
     sec.className = "hct-compare";
     sec.setAttribute("aria-label", "Compare two LyrAh styles");
     sec.innerHTML = '<div class="hct-compare-in">' +
-      "<h2>One song, two ways to see it.</h2>" +
+      '<h2 class="sing">One song, two ways to see it.</h2>' +
       "<p>Drag across the frame to compare the Lock Screen and Light Waves styles — real captures from the app.</p>" +
       '<div class="hct-compare-stage" style="--pos:50%">' +
       '<img src="assets/styles/aurora.webp?v=2" alt="LyrAh Light Waves fullscreen lyrics style" loading="lazy">' +
       '<img class="hct-compare-top" src="assets/styles/lockscreen.webp?v=2" alt="LyrAh Lock Screen fullscreen lyrics style" loading="lazy">' +
       '<span class="hct-compare-tag l">Lock Screen</span>' +
       '<span class="hct-compare-tag r">Light Waves</span>' +
-      '<span class="hct-compare-line" aria-hidden="true"></span>' +
+      '<span class="hct-compare-line" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
       '<input type="range" min="0" max="100" value="50" ' +
       'aria-label="Compare Lock Screen and Light Waves styles">' +
       "</div></div>";
     stylesSec.parentNode.insertBefore(sec, stylesSec);
+    if (window.lyrahSing) window.lyrahSing(sec.querySelector("h2"));
     var stage = sec.querySelector(".hct-compare-stage");
     var range = sec.querySelector("input");
     range.addEventListener("input", function () {
