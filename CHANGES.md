@@ -1,3 +1,7 @@
+# LyrAh v1.5.0 — polish pass (25 Dec 2026)
+
+One design across the stage, gallery, settings, welcome screen, menus and mini player, drawn on a single 1920x1080 stage that scales to any screen (fixes the Lock Screen clock sitting too low on TVs with high Windows scaling). 55 styles: Colour Block, Flow, Radio Dial and Museum Wall are new; 20 low-resolution, duplicate or gimmicky styles were removed. Proper screens for nothing playing, finding lyrics, no lyrics, no internet and media errors. Line changes glide, karaoke fill is a feathered wipe with RTL support, and per-frame allocations fell by roughly 65-97%. Fullscreen now stays on its own display: working on display 1 no longer shrinks LyrAh on display 2 or reveals its taskbar. Mini player position, duplicate tray icons and Esc-after-mini-player bugs fixed.
+
 # LyrAh: restyle (v1.4.1)
 
 ## v1.4.1 — playhead and sped-up lyrics
