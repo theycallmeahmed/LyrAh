@@ -12,8 +12,9 @@ if (calm) {
   const layer = document.querySelector(".inside");
   const canvas = document.querySelector(".in-gl");
   const zoomEl = document.querySelector(".open-zoom");
+  const frame = document.querySelector(".open-frame");
   const title = document.querySelector(".in-title");
-  if (open && stage && layer && canvas) {
+  if (open && stage && layer && canvas && frame) {
     const T = { zoom0: 6.5, zoom1: 7.75, q0: 8.8, step: 0.8 };
     const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
     const inOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -91,6 +92,7 @@ if (calm) {
           vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, d.y * 0.5 + 0.5);
           vec3 c = mix(texture2D(uA, uv).rgb, texture2D(uB, uv).rgb, uDay);
           gl_FragColor = vec4(c, 1.0);
+          #include <colorspace_fragment>
         }`,
       side: THREE.BackSide,
       depthWrite: false,
@@ -98,9 +100,23 @@ if (calm) {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(80, 48, 32), skyMat);
     scene.add(sky);
 
+    // soft round falloff: the cloud picture runs to its edges, which showed as hard rectangles
+    const puff = document.createElement("canvas");
+    puff.width = puff.height = 128;
+    const pc = puff.getContext("2d");
+    const fall = pc.createRadialGradient(64, 64, 0, 64, 64, 64);
+    fall.addColorStop(0, "#fff");
+    fall.addColorStop(0.45, "#999");
+    fall.addColorStop(0.8, "#1c1c1c");
+    fall.addColorStop(1, "#000");
+    pc.fillStyle = fall;
+    pc.fillRect(0, 0, 128, 128);
+    const puffTex = new THREE.CanvasTexture(puff);
+
     const clouds = [];
     const cMat = new THREE.MeshBasicMaterial({
       map: cloudTex,
+      alphaMap: puffTex,
       transparent: true,
       opacity: 0.35,
       depthWrite: false,
@@ -162,6 +178,7 @@ if (calm) {
         glass += spec;
         float alpha = mix(0.9, 1.0, fres) * mix(0.42, 1.0, uNear);
         gl_FragColor = vec4(glass, alpha);
+        #include <colorspace_fragment>
       }`;
 
     const caps = [...document.querySelectorAll(".cap")];
@@ -252,11 +269,11 @@ if (calm) {
       }
       const z = inOut(e);
       // Fly toward the display of the last film frame
-      const fw = document.querySelector(".open-frame")?.getBoundingClientRect().width || vw;
-      const fh = document.querySelector(".open-frame")?.getBoundingClientRect().height || vh;
-      const fr = document.querySelector(".open-frame")?.getBoundingClientRect();
-      const fl = fr ? fr.left - stage.getBoundingClientRect().left : 0;
-      const ft = fr ? fr.top - stage.getBoundingClientRect().top : 0;
+      // (layout size, not the on-screen box: that one already includes this zoom)
+      const fw = frame.offsetWidth,
+        fh = frame.offsetHeight;
+      const fl = frame.offsetLeft - fw / 2,
+        ft = frame.offsetTop - fh / 2;
       const sx0 = fl + SCR.u0 * fw,
         sy0 = ft + SCR.v0 * fh;
       const sx1 = fl + SCR.u1 * fw,

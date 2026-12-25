@@ -559,6 +559,9 @@ header.open { position: relative; height: 1650vh; }
 .feature.lead .shot { grid-column: 1 / -1; aspect-ratio: 2 / 1; }
 .feature .shot { border-radius: var(--radius); overflow: hidden; background: var(--surface); }
 .feature .shot img { width: 100%; height: 100%; object-fit: cover; }
+/* These window captures have an empty black margin right and below; frame the
+   window itself. Drop the class once they are re-shot edge to edge. */
+.crop { transform: scale(1.24); transform-origin: 0 0; }
 .feature h3 { font-size: var(--t-h3); font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; }
 .feature p { color: var(--bone-2); }
 .feature:not(.lead) h3 { margin-top: 28px; }
