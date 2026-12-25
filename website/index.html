@@ -67,28 +67,28 @@
 }
   </script>
   <link rel="preload" as="image" href="assets/open/poster.jpg" fetchpriority="high">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
   <script>document.documentElement.classList.add('js')</script>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.min.js"}}</script>
-<link rel="stylesheet" href="hct2.css?v=20261218b">
+  <link rel="stylesheet" href="hct2.css?v=20261225">
 </head>
 <body>
+  <a class="skip" href="#meet">Skip the opening film</a>
   <div class="topbar">
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-menu">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="m1" d="M5 9h14"/><path class="m2" d="M5 15h14"/></g></svg>
       Menu
     </button>
   </div>
-  <nav id="site-menu" class="menu-panel" hidden>
+  <nav id="site-menu" class="menu-panel" aria-label="Site" hidden>
     <a href="#meet">The app</a>
     <a href="#styles">Styles</a>
     <a href="#everything">What it does</a>
     <a href="#price">Price</a>
     <a href="#faq">Questions</a>
-    <a href="download.html">Download</a>
+    <a class="sep" href="download.html">Download</a>
     <a href="privacy.html">Privacy</a>
   </nav>
-
 
   <header class="open" id="top" data-film='{"a":120,"b":96,"w":1920,"h":1080,"lo":"assets/open/lo","hi":"assets/open/hi","v":3}'>
     <div class="open-stage" data-scene="1">
@@ -112,7 +112,7 @@
           <a class="btn ghost" href="#styles">See the styles</a>
         </div>
         <p class="fine">Free to use. Windows 10 or 11. No login needed.</p>
-        <p class="fine dl-count" data-dl-count style="display:none;margin-top:6px"></p>
+        <p class="fine dl-count" data-dl-count style="display:none"></p>
       </div>
       <div class="open-cue">Scroll<span class="line"></span></div>
       <div class="open-load" aria-hidden="true"></div>
@@ -152,270 +152,247 @@
     </div>
   </header>
 
-
-  <section class="meet io" id="meet">
-    <div class="meet-grid">
+  <main>
+  <section class="meet" id="meet">
+    <div class="meet-head">
+      <h2 class="sing">55 ways to see a song.</h2>
       <div>
-        <div class="eyebrow"><img src="assets/icon/lyrah-128.png" alt="LyrAh app icon"><span>LyrAh</span></div>
-        <h2 class="sing">55 ways to see a song.</h2>
         <p class="sub">Lock Screen, Messages, Maps, Wallet Pass, Light Waves, Glow, Poster, Urdu Film and forty-seven more. A glass mini player and a tray menu sit out of the way when you want them to.</p>
         <div class="cta">
-          <a class="btn on-light" href="dl.php">
+          <a class="btn" href="dl.php">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8.4v8.4H3zM12.6 3H21v8.4h-8.4zM3 12.6h8.4V21H3zM12.6 12.6H21V21h-8.4z" fill="currentColor"/></svg>
             Download for Windows
           </a>
-          <a class="btn on-light ghost" href="#price">It’s free</a>
+          <a class="btn ghost" href="#price">It’s free</a>
         </div>
         <p class="fine">No subscription. No trial that runs out.</p>
       </div>
-      <div class="device">
-        <div class="rings" aria-hidden="true"></div>
-        <div class="rim" aria-hidden="true"></div>
-        <div class="laptop">
-          <div class="bezel" id="meet-screen">
-            <img class="on" src="assets/styles/lockscreen.webp?v=2" alt="LyrAh Lock Screen style" width="1400" height="788">
-            <img src="assets/styles/imessage.webp?v=2" alt="LyrAh Messages style" width="1400" height="788">
-            <img src="assets/styles/maps.webp?v=2" alt="LyrAh Maps style" width="1400" height="788">
-            <img src="assets/styles/aurora.webp?v=2" alt="LyrAh Light Waves style" width="1400" height="788">
-          </div>
-          <div class="chin"></div>
-          <div class="base"></div>
-        </div>
-        <div class="tabs" role="tablist" aria-label="Preview styles">
-          <button type="button" role="tab" aria-selected="true" data-i="0">Lock Screen</button>
-          <button type="button" role="tab" aria-selected="false" data-i="1">Messages</button>
-          <button type="button" role="tab" aria-selected="false" data-i="2">Maps</button>
-          <button type="button" role="tab" aria-selected="false" data-i="3">Light Waves</button>
-        </div>
+    </div>
+    <div class="device">
+      <div class="display" id="meet-screen" role="tabpanel" aria-label="Style preview">
+        <img class="on" src="assets/styles/lockscreen.webp?v=2" alt="LyrAh Lock Screen style" width="1400" height="788">
+        <img src="assets/styles/imessage.webp?v=2" alt="LyrAh Messages style" width="1400" height="788">
+        <img src="assets/styles/maps.webp?v=2" alt="LyrAh Maps style" width="1400" height="788">
+        <img src="assets/styles/aurora.webp?v=2" alt="LyrAh Light Waves style" width="1400" height="788">
+      </div>
+      <div class="tabs" role="tablist" aria-label="Preview styles">
+        <button type="button" role="tab" aria-controls="meet-screen" aria-selected="true" data-i="0">Lock Screen</button>
+        <button type="button" role="tab" aria-controls="meet-screen" aria-selected="false" data-i="1">Messages</button>
+        <button type="button" role="tab" aria-controls="meet-screen" aria-selected="false" data-i="2">Maps</button>
+        <button type="button" role="tab" aria-controls="meet-screen" aria-selected="false" data-i="3">Light Waves</button>
       </div>
     </div>
   </section>
 
-  <section class="facts io" id="facts">
+  <section class="facts" id="facts">
     <h2 class="sing">Good to know.</h2>
     <div class="facts-grid">
       <div class="fact">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M8 21h8M12 18v3" stroke-linecap="round"/></svg>
         <b>Windows.</b> Built with Avalonia on .NET 8, for Windows 10 and Windows 11.
       </div>
       <div class="fact">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
         <b>Any player.</b> No login — LyrAh follows whatever is playing on your PC: Spotify, YouTube Music, Apple Music and more.
       </div>
       <div class="fact">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 14l2.2-5L13 14M9 12h3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <b>55 styles.</b> Lock Screen, Notifications, Maps, Wallet Pass, Messages, and fifty more.
       </div>
       <div class="fact">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 12h10M12 7v10" stroke-linecap="round"/></svg>
         <b>Free.</b> No price, no subscription, no card. Keep it as long as you like.
       </div>
     </div>
   </section>
 
-  <section class="hl io" id="highlights">
-    <h2 class="sing">The highlights.</h2>
+  <section class="hl" id="highlights">
+    <div class="hl-head">
+      <h2 class="sing">The highlights.</h2>
+    </div>
     <div class="reel-wrap">
-      <div class="reel" id="reel">
+      <div class="reel" id="reel" tabindex="0" role="region" aria-label="Highlights">
         <article class="card">
-          <div class="media"><img src="assets/styles/lockscreen.webp?v=2" alt="LyrAh Lock Screen fullscreen lyrics style" width="1400" height="788">
+          <div class="media"><img src="assets/styles/lockscreen.webp?v=2" alt="LyrAh Lock Screen fullscreen lyrics style" width="1400" height="788" loading="lazy" decoding="async">
           <video class="loop" data-src="assets/media/lockscreen.mp4?v=2" data-poster="assets/styles/lockscreen.webp?v=2" muted loop playsinline preload="none"></video></div>
-          <div class="cap"><h3>Lock Screen</h3><p>Time, date and the line that’s being sung, laid out like a lock screen.</p></div>
+          <div class="about"><h3>Lock Screen</h3><p>Time, date and the line that’s being sung, laid out like a lock screen.</p></div>
         </article>
         <article class="card">
-          <div class="media"><img src="assets/styles/notify.webp?v=2" alt="LyrAh Notifications fullscreen lyrics style" width="1400" height="788">
+          <div class="media"><img src="assets/styles/notify.webp?v=2" alt="LyrAh Notifications fullscreen lyrics style" width="1400" height="788" loading="lazy" decoding="async">
           <video class="loop" data-src="assets/media/notify.mp4?v=2" data-poster="assets/styles/notify.webp?v=2" muted loop playsinline preload="none"></video></div>
-          <div class="cap"><h3>Notifications</h3><p>A stacked banner with the cover, the title and the current line.</p></div>
+          <div class="about"><h3>Notifications</h3><p>A stacked banner with the cover, the title and the current line.</p></div>
         </article>
         <article class="card">
-          <div class="media"><img src="assets/styles/maps.webp?v=2" alt="LyrAh Maps fullscreen lyrics style" width="1400" height="788">
+          <div class="media"><img src="assets/styles/maps.webp?v=2" alt="LyrAh Maps fullscreen lyrics style" width="1400" height="788" loading="lazy" decoding="async">
           <video class="loop" data-src="assets/media/maps.mp4?v=2" data-poster="assets/styles/maps.webp?v=2" muted loop playsinline preload="none"></video></div>
-          <div class="cap"><h3>Maps</h3><p>Turn-by-turn typography, as if the song were giving directions.</p></div>
+          <div class="about"><h3>Maps</h3><p>Turn-by-turn typography, as if the song were giving directions.</p></div>
         </article>
         <article class="card">
-          <div class="media"><img src="assets/styles/wallet.webp?v=2" alt="LyrAh Wallet Pass fullscreen lyrics style" width="1400" height="788">
+          <div class="media"><img src="assets/styles/wallet.webp?v=2" alt="LyrAh Wallet Pass fullscreen lyrics style" width="1400" height="788" loading="lazy" decoding="async">
           <video class="loop" data-src="assets/media/wallet.mp4?v=2" data-poster="assets/styles/wallet.webp?v=2" muted loop playsinline preload="none"></video></div>
-          <div class="cap"><h3>Wallet Pass</h3><p>The track as a pass: album art, artist, and the words as they arrive.</p></div>
+          <div class="about"><h3>Wallet Pass</h3><p>The track as a pass: album art, artist, and the words as they arrive.</p></div>
         </article>
         <article class="card">
-          <div class="media"><img src="assets/styles/imessage.webp?v=2" alt="LyrAh Messages fullscreen lyrics style" width="1400" height="788">
+          <div class="media"><img src="assets/styles/imessage.webp?v=2" alt="LyrAh Messages fullscreen lyrics style" width="1400" height="788" loading="lazy" decoding="async">
           <video class="loop" data-src="assets/media/imessage.mp4?v=2" data-poster="assets/styles/imessage.webp?v=2" muted loop playsinline preload="none"></video></div>
-          <div class="cap"><h3>Messages</h3><p>Lines arrive in bubbles, like a conversation timed to the vocal.</p></div>
+          <div class="about"><h3>Messages</h3><p>Lines arrive in bubbles, like a conversation timed to the vocal.</p></div>
         </article>
         <article class="card">
-          <div class="media"><img src="assets/styles/aurora.webp?v=2" alt="LyrAh Light Waves fullscreen lyrics style" width="1400" height="788">
+          <div class="media"><img src="assets/styles/aurora.webp?v=2" alt="LyrAh Light Waves fullscreen lyrics style" width="1400" height="788" loading="lazy" decoding="async">
           <video class="loop" data-src="assets/media/aurora.mp4?v=2" data-poster="assets/styles/aurora.webp?v=2" muted loop playsinline preload="none"></video></div>
-          <div class="cap"><h3>Light Waves</h3><p>Soft colour in the air, shifting with the record.</p></div>
+          <div class="about"><h3>Light Waves</h3><p>Soft colour in the air, shifting with the record.</p></div>
         </article>
         <article class="card">
-          <div class="media"><img src="assets/styles/glow.webp?v=2" alt="LyrAh Glow fullscreen lyrics style" width="1400" height="788">
+          <div class="media"><img src="assets/styles/glow.webp?v=2" alt="LyrAh Glow fullscreen lyrics style" width="1400" height="788" loading="lazy" decoding="async">
           <video class="loop" data-src="assets/media/glow.mp4?v=2" data-poster="assets/styles/glow.webp?v=2" muted loop playsinline preload="none"></video></div>
-          <div class="cap"><h3>Glow</h3><p>Type held in a wash of the album’s own light.</p></div>
+          <div class="about"><h3>Glow</h3><p>Type held in a wash of the album’s own light.</p></div>
         </article>
         <article class="card">
-          <div class="media"><img src="assets/styles/poster.webp?v=2" alt="LyrAh Poster fullscreen lyrics style" width="1400" height="788">
+          <div class="media"><img src="assets/styles/poster.webp?v=2" alt="LyrAh Poster fullscreen lyrics style" width="1400" height="788" loading="lazy" decoding="async">
           <video class="loop" data-src="assets/media/poster.mp4?v=2" data-poster="assets/styles/poster.webp?v=2" muted loop playsinline preload="none"></video></div>
-          <div class="cap"><h3>Poster</h3><p>A large, still layout — the line as a printed sheet.</p></div>
+          <div class="about"><h3>Poster</h3><p>A large, still layout — the line as a printed sheet.</p></div>
         </article>
         <article class="card">
-          <div class="media"><img src="assets/styles/urdu.webp?v=2" alt="LyrAh Urdu Film fullscreen lyrics style" width="1400" height="788">
+          <div class="media"><img src="assets/styles/urdu.webp?v=2" alt="LyrAh Urdu Film fullscreen lyrics style" width="1400" height="788" loading="lazy" decoding="async">
           <video class="loop" data-src="assets/media/urdu.mp4?v=2" data-poster="assets/styles/urdu.webp?v=2" muted loop playsinline preload="none"></video></div>
-          <div class="cap"><h3>Urdu Film</h3><p>Right-to-left typography, with a fallback font when a character needs one.</p></div>
+          <div class="about"><h3>Urdu Film</h3><p>Right-to-left typography, with a fallback font when a character needs one.</p></div>
         </article>
       </div>
     </div>
   </section>
 
-  <section class="styles io" id="styles">
+  <section class="styles" id="styles">
     <div class="styles-head">
       <h2 class="sing">All 55 styles.</h2>
       <p>Every style fits the screen you are on, from a laptop to a 4K display. These are real captures from the app.</p>
     </div>
-    <div class="grid-22">
-      <a class="tile" href="#highlights"><img src="assets/styles/lockscreen.webp?v=2" alt="LyrAh Lock Screen fullscreen lyrics style" loading="lazy" decoding="async"><span>Lock Screen</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/notify.webp?v=2" alt="LyrAh Notifications fullscreen lyrics style" loading="lazy" decoding="async"><span>Notifications</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/maps.webp?v=2" alt="LyrAh Maps fullscreen lyrics style" loading="lazy" decoding="async"><span>Maps</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/wallet.webp?v=2" alt="LyrAh Wallet Pass fullscreen lyrics style" loading="lazy" decoding="async"><span>Wallet Pass</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/imessage.webp?v=2" alt="LyrAh Messages fullscreen lyrics style" loading="lazy" decoding="async"><span>Messages</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/aurora.webp?v=2" alt="LyrAh Light Waves fullscreen lyrics style" loading="lazy" decoding="async"><span>Light Waves</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/glow.webp?v=2" alt="LyrAh Glow fullscreen lyrics style" loading="lazy" decoding="async"><span>Glow</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/poster.webp?v=2" alt="LyrAh Poster fullscreen lyrics style" loading="lazy" decoding="async"><span>Poster</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/urdu.webp?v=2" alt="LyrAh Urdu Film fullscreen lyrics style" loading="lazy" decoding="async"><span>Urdu Film</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/branches.webp?v=2" alt="LyrAh Tree Branch fullscreen lyrics style" loading="lazy" decoding="async"><span>Tree Branch</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/canvas.webp?v=2" alt="LyrAh Full Cover fullscreen lyrics style" loading="lazy" decoding="async"><span>Full Cover</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/codestyle.webp?v=2" alt="LyrAh Code Style fullscreen lyrics style" loading="lazy" decoding="async"><span>Code</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/constellation.webp?v=2" alt="LyrAh Star Words fullscreen lyrics style" loading="lazy" decoding="async"><span>Star Words</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/editorial.webp?v=2" alt="LyrAh Newspaper fullscreen lyrics style" loading="lazy" decoding="async"><span>Newspaper</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/fisheye.webp?v=2" alt="LyrAh Fisheye fullscreen lyrics style" loading="lazy" decoding="async"><span>Fisheye</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/inkfall.webp?v=2" alt="LyrAh Ink Fall fullscreen lyrics style" loading="lazy" decoding="async"><span>Falling Letters</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/ship.webp?v=2" alt="LyrAh Sailing Lines fullscreen lyrics style" loading="lazy" decoding="async"><span>Sailing Lines</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/stack.webp?v=2" alt="LyrAh Stacked Words fullscreen lyrics style" loading="lazy" decoding="async"><span>Stacked Words</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/visual.webp?v=2" alt="LyrAh Picture Words fullscreen lyrics style" loading="lazy" decoding="async"><span>Picture Words</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/vinyl.webp?v=2" alt="LyrAh Record Player fullscreen lyrics style" loading="lazy" decoding="async"><span>Record Player</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/sleeve.webp?v=2" alt="LyrAh Album Cover fullscreen lyrics style" loading="lazy" decoding="async"><span>Album Cover</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/blackhole.webp?v=2" alt="LyrAh Black Hole fullscreen lyrics style" loading="lazy" decoding="async"><span>Black Hole</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/koi.webp?v=2" alt="LyrAh Fish Pond fullscreen lyrics style" loading="lazy" decoding="async"><span>Fish Pond</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/sakura.webp?v=2" alt="LyrAh Cherry Blossom fullscreen lyrics style" loading="lazy" decoding="async"><span>Cherry Blossom</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/rain.webp?v=2" alt="LyrAh Rain on Glass fullscreen lyrics style" loading="lazy" decoding="async"><span>Rain on Glass</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/fireflies.webp?v=2" alt="LyrAh Fireflies fullscreen lyrics style" loading="lazy" decoding="async"><span>Fireflies</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/silk.webp?v=2" alt="LyrAh Soft Waves fullscreen lyrics style" loading="lazy" decoding="async"><span>Soft Waves</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/inkbloom.webp?v=2" alt="LyrAh Ink in Water fullscreen lyrics style" loading="lazy" decoding="async"><span>Ink in Water</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/neonalley.webp?v=2" alt="LyrAh Neon Alley fullscreen lyrics style" loading="lazy" decoding="async"><span>Neon Alley</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/manhattan.webp?v=2" alt="LyrAh Night Avenue fullscreen lyrics style" loading="lazy" decoding="async"><span>Night Avenue</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/meadow.webp?v=2" alt="LyrAh Meadow fullscreen lyrics style" loading="lazy" decoding="async"><span>Meadow</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/orbit.webp?v=2" alt="LyrAh Orbit fullscreen lyrics style" loading="lazy" decoding="async"><span>Orbit</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/snow.webp?v=2" alt="LyrAh Snow Night fullscreen lyrics style" loading="lazy" decoding="async"><span>Snow Night</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/storm.webp?v=2" alt="LyrAh Storm fullscreen lyrics style" loading="lazy" decoding="async"><span>Storm</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/tide.webp?v=2" alt="LyrAh Tide fullscreen lyrics style" loading="lazy" decoding="async"><span>Tide</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/moonsea.webp?v=2" alt="LyrAh Moonlit Sea fullscreen lyrics style" loading="lazy" decoding="async"><span>Moonlit Sea</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/eclipse.webp?v=2" alt="LyrAh Eclipse fullscreen lyrics style" loading="lazy" decoding="async"><span>Eclipse</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/desert.webp?v=2" alt="LyrAh Desert Night fullscreen lyrics style" loading="lazy" decoding="async"><span>Desert Night</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/borealis.webp?v=2" alt="LyrAh Northern Lights fullscreen lyrics style" loading="lazy" decoding="async"><span>Northern Lights</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/wall.webp?v=2" alt="LyrAh Glowing Wall fullscreen lyrics style" loading="lazy" decoding="async"><span>Glowing Wall</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/bigwords.webp?v=2" alt="LyrAh Big Words fullscreen lyrics style" loading="lazy" decoding="async"><span>Big Words</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/lens.webp?v=2" alt="LyrAh Focus fullscreen lyrics style" loading="lazy" decoding="async"><span>Focus</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/terminal.webp?v=2" alt="LyrAh Terminal fullscreen lyrics style" loading="lazy" decoding="async"><span>Terminal</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/typoglass.webp?v=2" alt="LyrAh Frosted Glass fullscreen lyrics style" loading="lazy" decoding="async"><span>Frosted Glass</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/particles.webp?v=2" alt="LyrAh Dust fullscreen lyrics style" loading="lazy" decoding="async"><span>Dust</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/reveal.webp?v=2" alt="LyrAh Reveal fullscreen lyrics style" loading="lazy" decoding="async"><span>Reveal</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/flythrough.webp?v=2" alt="LyrAh Fly Through fullscreen lyrics style" loading="lazy" decoding="async"><span>Fly Through</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/slot.webp?v=2" alt="LyrAh Flip Words fullscreen lyrics style" loading="lazy" decoding="async"><span>Flip Words</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/typwall.webp?v=2" alt="LyrAh Wall of Lyrics fullscreen lyrics style" loading="lazy" decoding="async"><span>Wall of Lyrics</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/metro.webp?v=2" alt="LyrAh Station Sign fullscreen lyrics style" loading="lazy" decoding="async"><span>Station Sign</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/waveform.webp?v=2" alt="LyrAh Sound Wave fullscreen lyrics style" loading="lazy" decoding="async"><span>Sound Wave</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/colourblock.jpg" alt="LyrAh Colour Block fullscreen lyrics style" loading="lazy" decoding="async"><span>Colour Block</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/flow.jpg" alt="LyrAh Flow fullscreen lyrics style" loading="lazy" decoding="async"><span>Flow</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/radiodial.jpg" alt="LyrAh Radio Dial fullscreen lyrics style" loading="lazy" decoding="async"><span>Radio Dial</span></a>
-      <a class="tile" href="#highlights"><img src="assets/styles/museumwall.jpg" alt="LyrAh Museum Wall fullscreen lyrics style" loading="lazy" decoding="async"><span>Museum Wall</span></a>
-    </div>
+    <ul class="grid-22">
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/lockscreen.webp?v=2" alt="LyrAh Lock Screen fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Lock Screen</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/notify.webp?v=2" alt="LyrAh Notifications fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Notifications</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/maps.webp?v=2" alt="LyrAh Maps fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Maps</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/wallet.webp?v=2" alt="LyrAh Wallet Pass fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Wallet Pass</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/imessage.webp?v=2" alt="LyrAh Messages fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Messages</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/aurora.webp?v=2" alt="LyrAh Light Waves fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Light Waves</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/glow.webp?v=2" alt="LyrAh Glow fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Glow</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/poster.webp?v=2" alt="LyrAh Poster fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Poster</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/urdu.webp?v=2" alt="LyrAh Urdu Film fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Urdu Film</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/branches.webp?v=2" alt="LyrAh Tree Branch fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Tree Branch</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/canvas.webp?v=2" alt="LyrAh Full Cover fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Full Cover</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/codestyle.webp?v=2" alt="LyrAh Code Style fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Code</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/constellation.webp?v=2" alt="LyrAh Star Words fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Star Words</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/editorial.webp?v=2" alt="LyrAh Newspaper fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Newspaper</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/fisheye.webp?v=2" alt="LyrAh Fisheye fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Fisheye</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/inkfall.webp?v=2" alt="LyrAh Ink Fall fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Falling Letters</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/ship.webp?v=2" alt="LyrAh Sailing Lines fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Sailing Lines</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/stack.webp?v=2" alt="LyrAh Stacked Words fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Stacked Words</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/visual.webp?v=2" alt="LyrAh Picture Words fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Picture Words</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/vinyl.webp?v=2" alt="LyrAh Record Player fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Record Player</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/sleeve.webp?v=2" alt="LyrAh Album Cover fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Album Cover</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/blackhole.webp?v=2" alt="LyrAh Black Hole fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Black Hole</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/koi.webp?v=2" alt="LyrAh Fish Pond fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Fish Pond</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/sakura.webp?v=2" alt="LyrAh Cherry Blossom fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Cherry Blossom</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/rain.webp?v=2" alt="LyrAh Rain on Glass fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Rain on Glass</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/fireflies.webp?v=2" alt="LyrAh Fireflies fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Fireflies</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/silk.webp?v=2" alt="LyrAh Soft Waves fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Soft Waves</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/inkbloom.webp?v=2" alt="LyrAh Ink in Water fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Ink in Water</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/neonalley.webp?v=2" alt="LyrAh Neon Alley fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Neon Alley</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/manhattan.webp?v=2" alt="LyrAh Night Avenue fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Night Avenue</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/meadow.webp?v=2" alt="LyrAh Meadow fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Meadow</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/orbit.webp?v=2" alt="LyrAh Orbit fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Orbit</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/snow.webp?v=2" alt="LyrAh Snow Night fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Snow Night</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/storm.webp?v=2" alt="LyrAh Storm fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Storm</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/tide.webp?v=2" alt="LyrAh Tide fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Tide</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/moonsea.webp?v=2" alt="LyrAh Moonlit Sea fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Moonlit Sea</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/eclipse.webp?v=2" alt="LyrAh Eclipse fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Eclipse</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/desert.webp?v=2" alt="LyrAh Desert Night fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Desert Night</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/borealis.webp?v=2" alt="LyrAh Northern Lights fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Northern Lights</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/wall.webp?v=2" alt="LyrAh Glowing Wall fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Glowing Wall</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/bigwords.webp?v=2" alt="LyrAh Big Words fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Big Words</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/lens.webp?v=2" alt="LyrAh Focus fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Focus</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/terminal.webp?v=2" alt="LyrAh Terminal fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Terminal</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/typoglass.webp?v=2" alt="LyrAh Frosted Glass fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Frosted Glass</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/particles.webp?v=2" alt="LyrAh Dust fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Dust</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/reveal.webp?v=2" alt="LyrAh Reveal fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Reveal</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/flythrough.webp?v=2" alt="LyrAh Fly Through fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Fly Through</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/slot.webp?v=2" alt="LyrAh Flip Words fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Flip Words</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/typwall.webp?v=2" alt="LyrAh Wall of Lyrics fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Wall of Lyrics</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/metro.webp?v=2" alt="LyrAh Station Sign fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Station Sign</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/waveform.webp?v=2" alt="LyrAh Sound Wave fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Sound Wave</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/colourblock.jpg" alt="LyrAh Colour Block fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Colour Block</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/flow.jpg" alt="LyrAh Flow fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Flow</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/radiodial.jpg" alt="LyrAh Radio Dial fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Radio Dial</span></a></li>
+      <li class="tile"><a href="#highlights"><span class="pic"><img src="assets/styles/museumwall.jpg" alt="LyrAh Museum Wall fullscreen lyrics style" loading="lazy" decoding="async" width="1400" height="788"></span><span class="name">Museum Wall</span></a></li>
+    </ul>
   </section>
 
-  <section class="band io" id="light">
-    <div class="band-inner">
-      <div class="copy">
-        <h3 class="sing">Light that follows the record.</h3>
-        <p>A soft rim around the display takes its colour from the album art and pulses with the beat. The background can pick up the same palette, so the room of the song stays on screen between lines.</p>
-      </div>
-      <div class="shot"><img src="assets/styles/glow.webp?v=2" alt="Glow style with album-coloured light" width="1400" height="788"></div>
-    </div>
+  <section class="features" id="light">
+    <article class="feature lead">
+      <h2 class="sing">Light that follows the record.</h2>
+      <p>A soft rim around the display takes its colour from the album art and pulses with the beat. The background can pick up the same palette, so the room of the song stays on screen between lines.</p>
+      <div class="shot"><img src="assets/styles/glow.webp?v=2" alt="Glow style with album-coloured light" width="1400" height="788" loading="lazy" decoding="async"></div>
+    </article>
+    <article class="feature">
+      <div class="shot"><img src="assets/ui/mini.webp?v=2" alt="LyrAh glass mini player" width="1400" height="788" loading="lazy" decoding="async"></div>
+      <h3>A glass capsule, when you want less.</h3>
+      <p>Mini mode is a floating player with the cover and the current line. A tray menu keeps play, style and settings close without another window in the way.</p>
+    </article>
+    <article class="feature">
+      <div class="shot"><img src="assets/ui/gallery.webp?v=2" alt="LyrAh style gallery" width="1400" height="788" loading="lazy" decoding="async"></div>
+      <h3>No login. It just follows the music.</h3>
+      <p>LyrAh reads the Windows media session, so it follows whatever you are already playing — Spotify, YouTube Music, Apple Music, a browser, another player. There is no LyrAh account to create and nothing to sign in to: press play, pick a style, and the words are on screen.</p>
+    </article>
   </section>
 
-  <section class="band reverse io">
-    <div class="band-inner">
-      <div class="shot"><img src="assets/ui/mini.webp?v=2" alt="LyrAh glass mini player" width="1400" height="788"></div>
-      <div class="copy">
-        <h3 class="sing">A glass capsule, when you want less.</h3>
-        <p>Mini mode is a floating player with the cover and the current line. A tray menu keeps play, style and settings close without another window in the way.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="band">
-    <div class="band-inner">
-      <div class="copy">
-        <h3 class="sing">No login. It just follows the music.</h3>
-        <p>LyrAh reads the Windows media session, so it follows whatever you are already playing — Spotify, YouTube Music, Apple Music, a browser, another player. There is no LyrAh account to create and nothing to sign in to: press play, pick a style, and the words are on screen.</p>
-      </div>
-      <div class="shot"><img src="assets/ui/gallery.webp?v=2" alt="LyrAh style gallery" width="1400" height="788"></div>
-    </div>
-  </section>
-
-  <section class="dark io" id="everything">
+  <section class="everything" id="everything">
     <h2 class="sing">Everything LyrAh does.</h2>
-    <div class="cols">
+    <div class="group">
+      <h3>Music</h3>
+      <dl>
+        <div><dt>Any player</dt><dd>Follows whatever is playing on your PC — Spotify, YouTube Music, Apple Music and more — including the current line.</dd></div>
+        <div><dt>Timed lyrics</dt><dd>Lines change with the vocal, in every style.</dd></div>
+        <div><dt>Album colour</dt><dd>Lighting and atmosphere are taken from the cover.</dd></div>
+        <div><dt>Beat-synced rim</dt><dd>A glow around the screen moves with the beat.</dd></div>
+      </dl>
+    </div>
+    <div class="group">
+      <h3>Display</h3>
+      <dl>
+        <div><dt>55 styles</dt><dd>Lock Screen, Notifications, Maps, Wallet Pass, Messages, Light Waves, Glow, Poster, Urdu Film and more.</dd></div>
+        <div><dt>Fits the screen</dt><dd>Layouts scale for common laptop, 1080p, 1440p, 4K and portrait sizes, and for display scaling.</dd></div>
+        <div><dt>Character fallback</dt><dd>If a glyph is missing, LyrAh switches to a font that has it, including Arabic, Urdu Film and emoji.</dd></div>
+        <div><dt>No black fade</dt><dd>The scene stays up when a new line arrives.</dd></div>
+      </dl>
+    </div>
+    <div class="group">
+      <h3>The PC</h3>
+      <dl>
+        <div><dt>Glass mini player</dt><dd>A compact capsule for when fullscreen is too much.</dd></div>
+        <div><dt>Tray menu</dt><dd>Reach styles and playback from the system tray.</dd></div>
+        <div><dt>No login</dt><dd>Nothing to connect and nothing to sign in to — press play and LyrAh follows.</dd></div>
+        <div><dt>Windows 10 and 11</dt><dd>Avalonia and .NET 8. No Mac or phone build.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="price" id="price">
+    <div class="price-in">
       <div>
-        <h4>Music</h4>
-        <h5>Any player</h5>
-        <p>Follows whatever is playing on your PC — Spotify, YouTube Music, Apple Music and more — including the current line.</p>
-        <h5>Timed lyrics</h5>
-        <p>Lines change with the vocal, in every style.</p>
-        <h5>Album colour</h5>
-        <p>Lighting and atmosphere are taken from the cover.</p>
-        <h5>Beat-synced rim</h5>
-        <p>A glow around the screen moves with the beat.</p>
+        <h2 class="sing">The price.</h2>
+        <p class="amount">Free</p>
       </div>
       <div>
-        <h4>Display</h4>
-        <h5>55 styles</h5>
-        <p>Lock Screen, Notifications, Maps, Wallet Pass, Messages, Light Waves, Glow, Poster, Urdu Film and more.</p>
-        <h5>Fits the screen</h5>
-        <p>Layouts scale for common laptop, 1080p, 1440p, 4K and portrait sizes, and for display scaling.</p>
-        <h5>Character fallback</h5>
-        <p>If a glyph is missing, LyrAh switches to a font that has it, including Arabic, Urdu Film and emoji.</p>
-        <h5>No black fade</h5>
-        <p>The scene stays up when a new line arrives.</p>
-      </div>
-      <div>
-        <h4>The PC</h4>
-        <h5>Glass mini player</h5>
-        <p>A compact capsule for when fullscreen is too much.</p>
-        <h5>Tray menu</h5>
-        <p>Reach styles and playback from the system tray.</p>
-        <h5>No login</h5>
-        <p>Nothing to connect and nothing to sign in to — press play and LyrAh follows.</p>
-        <h5>Windows 10 and 11</h5>
-        <p>Avalonia and .NET 8. No Mac or phone build.</p>
+        <p class="terms">No subscription, no trial clock, no in-app store. Download it and use all 55 styles.</p>
+        <a class="btn" href="dl.php">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8.4v8.4H3zM12.6 3H21v8.4h-8.4zM3 12.6h8.4V21H3zM12.6 12.6H21V21h-8.4z" fill="currentColor"/></svg>
+          Download for Windows
+        </a>
+        <p class="tip">Free forever — but if LyrAh makes your screen sing, you can chip in towards its development on itch.io. Pay what you want, only if you want.</p>
+        <a class="btn ghost" href="https://theycallmesheikhahmed.itch.io/lyrah" target="_blank" rel="noopener">Support on itch.io</a>
       </div>
     </div>
   </section>
 
-  <section class="price io" id="price">
-    <h2 class="sing">The price.</h2>
-    <div class="price-card">
-      <div class="tag">Windows app</div>
-      <div class="amount">Free</div>
-      <p>No subscription, no trial clock, no in-app store. Download it and use all 55 styles.</p>
-      <a class="btn" href="dl.php">Download for Windows</a>
-      <p style="margin:22px 0 14px">Free forever — but if LyrAh makes your screen sing, you can chip in towards its development on itch.io. Pay what you want, only if you want.</p>
-      <a class="btn on-light ghost" href="https://theycallmesheikhahmed.itch.io/lyrah" target="_blank" rel="noopener">Support on itch.io</a>
-    </div>
-  </section>
-
-  <section class="faq io" id="faq">
+  <section class="faq" id="faq">
     <div>
       <h2 class="sing">Questions &amp; answers.</h2>
       <p class="lede">A short list of what LyrAh is, and what it is not. If something is missing, that is a gap in this page, not a claim that the app does it.</p>
-      <a class="btn on-light" href="dl.php">Download</a>
+      <a class="btn" href="dl.php">Download LyrAh for Windows</a>
     </div>
     <div class="faq-list">
       <details class="faq-item"><summary>What does it run on?<i class="plus"></i></summary><div class="faq-a"><p>Windows 10 or Windows 11. LyrAh is an Avalonia app on .NET 8. There is no Mac or mobile version on this site.</p></div></details>
@@ -427,11 +404,11 @@
     </div>
   </section>
 
-  <section class="faq io" id="changelog">
+  <section class="faq" id="changelog">
     <div>
       <h2 class="sing">Changelog.</h2>
       <p class="lede">What changed in each release, newest first. LyrAh updates by downloading the latest build — there is no in-app updater yet.</p>
-      <a class="btn on-light" href="dl.php">Get the latest</a>
+      <a class="btn" href="dl.php">Download the latest LyrAh</a>
     </div>
     <div class="cl-list">
       <div class="cl-item">
@@ -481,21 +458,23 @@
     </div>
   </section>
 
-  <section class="get io" id="get">
+  <section class="get" id="get">
     <div class="get-card" id="download">
       <img class="icon" src="assets/icon/lyrah-128.png" alt="LyrAh icon" width="128" height="128">
       <h2 class="sing">Every song, on your screen.</h2>
-      <p class="fine" style="display:block;margin:16px auto 0;max-width:28em;font-size:17px;color:var(--soft)">A free lyrics display for Windows. 55 styles, album-colour light, a glass mini player. No login needed — works with Spotify, YouTube Music, Apple Music and more.</p>
+      <p class="pitch">A free lyrics display for Windows. 55 styles, album-colour light, a glass mini player. No login needed — works with Spotify, YouTube Music, Apple Music and more.</p>
       <div class="cta">
         <a class="btn" href="dl.php">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8.4v8.4H3zM12.6 3H21v8.4h-8.4zM3 12.6h8.4V21H3zM12.6 12.6H21V21h-8.4z" fill="currentColor"/></svg>
           Download for Windows
         </a>
-        <a class="btn on-light ghost" href="https://theycallmesheikhahmed.itch.io/lyrah" target="_blank" rel="noopener">Support on itch.io</a>
+        <a class="btn ghost" href="https://theycallmesheikhahmed.itch.io/lyrah" target="_blank" rel="noopener">Support on itch.io</a>
       </div>
       <p class="reqs dl-count" data-dl-count style="display:none"></p>
     </div>
   </section>
+
+  </main>
 
   <footer class="foot">
     <nav class="foot-links" aria-label="Pages">
@@ -508,9 +487,9 @@
     <div class="foot-mark" aria-hidden="true">LyrAh</div>
   </footer>
 
-  <script src="film.js?v=3"></script>
-  <script type="module" src="sky.js?v=3"></script>
-  <script src="app.js?v=2"></script>
+  <script src="film.js?v=4"></script>
+  <script type="module" src="sky.js?v=4"></script>
+  <script src="app.js?v=3"></script>
   <script>
   (function () {
     var els = document.querySelectorAll('[data-dl-count]');
@@ -543,19 +522,6 @@
   })();
   </script>
 
-  <script>
-  /* text decode on section headings, once, reduced-motion safe */
-  (function(){ if(matchMedia('(prefers-reduced-motion: reduce)').matches||!('IntersectionObserver' in window))return;
-    var glyphs='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#%&';
-    var io=new IntersectionObserver(function(es){es.forEach(function(en){ if(!en.isIntersecting)return; io.unobserve(en.target);
-      var el=en.target, orig=el.textContent; if(el.children.length||orig.length>42)return; var f=0;
-      var iv=setInterval(function(){f++; el.textContent=orig.split('').map(function(ch,i){
-        return (i<f/1.6||ch===' '||/\d/.test(ch))?ch:glyphs[Math.random()*glyphs.length|0];}).join('');
-        if(f/1.6>=orig.length){el.textContent=orig;clearInterval(iv);}},34);
-    });},{threshold:.6});
-    document.querySelectorAll('h2.sing').forEach(function(el){io.observe(el);});
-  })();
-  </script>
-<script src="hct2.js?v=20261218b"></script>
+  <script src="hct2.js?v=20261225"></script>
 </body>
 </html>
