@@ -37,7 +37,8 @@ if (calm) {
     camera.position.set(0, 0, 8);
 
     let vw = 0,
-      vh = 0;
+      vh = 0,
+      size = 1; // pane size: large on wide stages, fitted to the width on phones
     const measure = () => {
       const r = stage.getBoundingClientRect();
       vw = r.width;
@@ -49,6 +50,8 @@ if (calm) {
       renderer.setSize(vw, vh, false);
       camera.aspect = vw / vh;
       camera.updateProjectionMatrix();
+      const wide = 2 * 9.1 * Math.tan((25 * Math.PI) / 180) * camera.aspect;
+      size = Math.min(2.5, (wide * 0.84) / 2.2);
     };
     measure();
     addEventListener("resize", measure);
@@ -85,7 +88,7 @@ if (calm) {
         varying vec3 vDir;
         void main() {
           vec3 d = normalize(vDir);
-          vec2 uv = vec2(atan(d.x, d.z) / 6.2831853 + 0.5, d.y * 0.5 + 0.5);
+          vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, d.y * 0.5 + 0.5);
           vec3 c = mix(texture2D(uA, uv).rgb, texture2D(uB, uv).rgb, uDay);
           gl_FragColor = vec4(c, 1.0);
         }`,
@@ -151,13 +154,13 @@ if (calm) {
         vec2 rip = vec2(
           sin(vUv.y * 22.0 + uTime * 0.8) + sin(vUv.x * 9.0 + uTime * 0.35),
           cos(vUv.x * 18.0 + uTime * 0.6)
-        ) * (0.007 + uRipple * 0.01);
+        ) * uRipple * 0.008;
         vec3 pic = texture2D(uMap, clamp(vUv + rip, 0.0, 1.0)).rgb;
         vec3 glass = mix(pic, vec3(0.86, 0.92, 1.0), fres * 0.42);
         vec3 h = normalize(view + vec3(0.15, 0.85, 0.25));
         float spec = pow(max(dot(n, h), 0.0), 90.0) * 0.7;
         glass += spec;
-        float alpha = mix(0.82, 0.96, fres) * mix(0.88, 1.0, uNear);
+        float alpha = mix(0.9, 1.0, fres) * mix(0.42, 1.0, uNear);
         gl_FragColor = vec4(glass, alpha);
       }`;
 
@@ -184,7 +187,7 @@ if (calm) {
       const group = new THREE.Group();
       group.add(back, mesh);
       scene.add(group);
-      return { i, group, mat, cap: caps[i] || null, title: p.title };
+      return { i, group, mat, back, cap: caps[i] || null, title: p.title };
     });
 
     let qs = 0,
@@ -192,7 +195,8 @@ if (calm) {
       lastZoom = "",
       lastClip = "",
       lastGl = "",
-      state = "off";
+      state = "off",
+      titleOn = 0;
     const setState = (s) => {
       if (state === s) return;
       state = s;
@@ -202,23 +206,28 @@ if (calm) {
 
     const place = (w, q, t) => {
       const d = w.i - q;
-      const ang = d * 0.52;
+      // later windows wait in a receding line at the side instead of piling up behind this one
+      const ang = clamp(d * 0.52, -1.45, 1.45);
       const rad = 5.2 + Math.max(0, d) * 0.35;
-      const x = Math.sin(ang) * rad;
+      const x = Math.sin(ang) * rad * size * 0.88;
       const z = -4 + Math.cos(ang) * rad * 0.55 - Math.max(0, d) * 1.6;
       const y = Math.sin(ang * 0.7 + t * 0.12) * 0.35 + d * 0.08;
       w.group.position.set(x, y, z);
       w.group.lookAt(camera.position);
       const near = clamp(1 - Math.abs(d) * 0.45);
+      w.group.scale.setScalar(size * (0.8 + near * 0.2));
+      w.group.children.forEach((m) => (m.renderOrder = 20 - Math.abs(d)));
+      w.back.material.opacity = 0.55 * near;
       w.mat.uniforms.uNear.value = near;
-      w.mat.uniforms.uRipple.value = 0.4 + (1 - near) * 0.8;
+      w.mat.uniforms.uRipple.value = 0.04 + (1 - near) * 0.9;
       w.mat.uniforms.uTime.value = t;
       w.group.visible = d > -3.2 && d < 7;
       if (w.cap) {
         const shown = Math.abs(d) < 0.85 && state === "inside";
-        w.cap.style.opacity = shown ? String(clamp(1 - Math.abs(d) * 1.6)) : "0";
+        w.cap.style.opacity = shown ? String(clamp(1 - Math.abs(d) * 1.6) * (1 - titleOn)) : "0";
         if (shown) {
-          const v = new THREE.Vector3(0, -0.7, 0).applyMatrix4(w.group.matrixWorld).project(camera);
+          w.group.updateMatrixWorld();
+          const v = new THREE.Vector3(0, -0.62, 0).applyMatrix4(w.group.matrixWorld).project(camera);
           const px = (v.x * 0.5 + 0.5) * vw;
           const py = (-v.y * 0.5 + 0.5) * vh;
           w.cap.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
@@ -310,13 +319,13 @@ if (calm) {
       }
       camera.position.set(Math.sin(t * 0.05) * 0.15, 0.05, 8);
       camera.lookAt(0, 0, 0);
-      for (const w of wins) place(w, qs, t);
-
       if (title) {
-        const showT = clamp((s - T.zoom1 - 0.15) / 0.6) * (1 - clamp((s - T.q0 + 0.4) / 0.8));
+        const showT = clamp((s - T.zoom1 + 0.05) / 0.35) * (1 - clamp((s - T.q0 + 0.45) / 0.35));
+        titleOn = showT;
         title.style.opacity = showT.toFixed(3);
         if (showT > 0.4) title.querySelectorAll(".sing").forEach((el) => el.classList.add("in"));
       }
+      for (const w of wins) place(w, qs, t);
       renderer.render(scene, camera);
     };
   }

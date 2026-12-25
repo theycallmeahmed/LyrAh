@@ -61,6 +61,13 @@ if (!calm) {
   document.querySelectorAll(".sing, .rise, .io").forEach((el) => el.classList.add("in"));
 }
 
+// for headings added later (the compare section)
+window.lyrahSing = (h) => {
+  splitWords(h);
+  if (calm) h.classList.add("in");
+  else inView(h);
+};
+
 // Visible-only looping recordings
 const loops = [...document.querySelectorAll("video.loop, video[data-loop]")];
 if (loops.length && "IntersectionObserver" in window) {
@@ -82,7 +89,7 @@ if (loops.length && "IntersectionObserver" in window) {
     },
     { rootMargin: "120px 0px" },
   );
-  for (const v of loops) watch.observe(v);
+  if (!calm) for (const v of loops) watch.observe(v);
 }
 
 // Menu: jump to a section without playing the film
@@ -91,8 +98,10 @@ const panel = $("#site-menu");
 if (btn && panel) {
   const close = () => {
     panel.classList.remove("open");
-    panel.hidden = true;
     btn.setAttribute("aria-expanded", "false");
+    setTimeout(() => {
+      if (!panel.classList.contains("open")) panel.hidden = true;
+    }, calm ? 0 : 200);
   };
   const show = () => {
     panel.hidden = false;
@@ -102,7 +111,12 @@ if (btn && panel) {
   btn.addEventListener("click", () => (panel.classList.contains("open") ? close() : show()));
   panel.querySelectorAll("a").forEach((a) => a.addEventListener("click", close));
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") close();
+    if (e.key !== "Escape" || !panel.classList.contains("open")) return;
+    close();
+    btn.focus();
+  });
+  panel.addEventListener("focusout", (e) => {
+    if (e.relatedTarget && !panel.contains(e.relatedTarget) && e.relatedTarget !== btn) close();
   });
   document.addEventListener("click", (e) => {
     if (!panel.contains(e.target) && e.target !== btn && !btn.contains(e.target)) close();
@@ -117,6 +131,12 @@ document.querySelectorAll('a[href^="#"]').forEach((a) => {
     e.preventDefault();
     root.style.scrollBehavior = "auto";
     window.scrollTo({ top: target.getBoundingClientRect().top + scrollY, behavior: "instant" });
+    // keyboard and screen-reader users continue from where the link went
+    if (!target.hasAttribute("tabindex")) {
+      target.tabIndex = -1;
+      target.style.outline = "none";
+    }
+    target.focus({ preventScroll: true });
     requestAnimationFrame(() => {
       root.style.scrollBehavior = "";
     });
@@ -180,12 +200,15 @@ if (!open || !stage || !canvas || calm) {
     hi = new Array(N);
   const ctx = canvas.getContext("2d", { alpha: false });
   const fit = (i) => hi[i] || lo[i] || null;
+  let drawn = null; // the canvas keeps its picture, so only repaint a new frame
   const draw = () => {
     const im = fit(Math.round(cur)) || fit(Math.round(cur) - 1) || fit(Math.round(cur) + 1);
     if (!im) return false;
     const w = canvas.width,
       h = canvas.height;
     if (!w || !h) return false;
+    if (im === drawn) return true;
+    drawn = im;
     const iw = im.naturalWidth,
       ih = im.naturalHeight;
     const s = Math.max(w / iw, h / ih);
@@ -205,6 +228,7 @@ if (!open || !stage || !canvas || calm) {
     const dpr = Math.min(devicePixelRatio || 1, 2);
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
+    drawn = null;
     if (stage.classList.contains("filming")) draw();
   };
   addEventListener("resize", size);
