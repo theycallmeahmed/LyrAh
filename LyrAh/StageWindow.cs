@@ -143,12 +143,25 @@ public sealed class StageWindow : Window
 			DebugLog.Write($"window Deactivated (state={base.WindowState}, topmost={base.Topmost})");
 			if (base.WindowState == WindowState.FullScreen)
 			{
-				base.Topmost = false;
-				// Give way completely to other apps. When it is LyrAh's own gallery or settings that
-				// took focus, stay visible right behind it instead of dropping to the desktop.
+				// Give way completely to other apps on this screen. When it is LyrAh's own gallery
+				// or settings that took focus, stay visible right behind it instead of dropping to
+				// the desktop. When focus went to another display, stay fullscreen on top here —
+				// working on display 1 must not shrink the stage or reveal the taskbar on display 2.
 				Window? own = OwnDialog();
-				if (own != null) NativeZOrder(top: false, behind: own);
-				else NativeZOrder(top: false);
+				if (own != null)
+				{
+					base.Topmost = false;
+					NativeZOrder(top: false, behind: own);
+				}
+				else if (TryGetPlatformHandle()?.Handle is IntPtr hwnd && hwnd != IntPtr.Zero && !ForegroundSharesStageMonitor(hwnd))
+				{
+					DebugLog.Write("deactivated to another display, stage stays fullscreen on top");
+				}
+				else
+				{
+					base.Topmost = false;
+					NativeZOrder(top: false);
+				}
 			}
 		};
 		base.Activated += delegate
@@ -301,6 +314,30 @@ public sealed class StageWindow : Window
 	[DllImport("user32.dll", SetLastError = true)]
 	private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
 
+	[DllImport("user32.dll")]
+	private static extern IntPtr GetForegroundWindow();
+
+	[DllImport("user32.dll")]
+	private static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
+
+	private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+
+	/// <summary>
+	/// True when whatever just took focus lives on the same monitor as the stage.
+	/// On a multi-display setup, clicking around on display 1 must not make the
+	/// fullscreen stage on display 2 drop behind the taskbar — it only has to
+	/// give way to apps that actually want its own screen.
+	/// </summary>
+	private bool ForegroundSharesStageMonitor(IntPtr stageHwnd)
+	{
+		IntPtr fg = GetForegroundWindow();
+		if (fg == IntPtr.Zero || fg == stageHwnd)
+			return true;
+		IntPtr stageMon = MonitorFromWindow(stageHwnd, MONITOR_DEFAULTTONEAREST);
+		IntPtr fgMon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+		return stageMon == IntPtr.Zero || fgMon == IntPtr.Zero || stageMon == fgMon;
+	}
+
 	private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
 	private static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
 	private const uint SWP_NOSIZE = 0x0001;
@@ -335,6 +372,11 @@ public sealed class StageWindow : Window
 			if (hwnd == IntPtr.Zero)
 			{
 				DebugLog.Write("zorder: no platform handle");
+				return;
+			}
+			if (!top && behind == null && !ForegroundSharesStageMonitor(hwnd))
+			{
+				DebugLog.Write("zorder: focus went to another display, stage stays fullscreen on top");
 				return;
 			}
 			IntPtr after = top ? HWND_TOPMOST : behind?.TryGetPlatformHandle()?.Handle ?? HWND_BOTTOM;

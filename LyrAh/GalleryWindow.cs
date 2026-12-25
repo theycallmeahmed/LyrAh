@@ -58,7 +58,7 @@ public sealed class GalleryWindow : Window
 
 		// left: every style
 		var heading = Ui.Text("Styles", "title");
-		heading.Margin = new Thickness(24, 40, 0, 16);
+		heading.Margin = new Thickness(24, 44, 0, 12);
 		DockPanel.SetDock(heading, Dock.Top);
 		var scroll = new ScrollViewer { Content = _list, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
 		var side = new Border
@@ -93,7 +93,7 @@ public sealed class GalleryWindow : Window
 		};
 		DockPanel.SetDock(tools, Dock.Top);
 		DockPanel.SetDock(foot, Dock.Bottom);
-		var main = new DockPanel { Margin = new Thickness(32, 44, 32, 28), Children = { tools, foot, stagePane } };
+		var main = new DockPanel { Margin = new Thickness(32, 40, 32, 28), Children = { tools, foot, stagePane } };
 		Content = new DockPanel { Children = { side, main } };
 
 		AddHandler(KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
